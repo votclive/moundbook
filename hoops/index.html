@@ -5,7 +5,7 @@
 <!-- The page's lock: the only script that may run is the one in this file (named by the SHA-256 of its text) and files
      from this folder (fb.js). Text that turns up in the page from a roster, a game or the cloud can never run as code.
      After ANY edit to the script, run "python3 hoops/stamp.py hoops": with a stale hash the browser runs nothing. -->
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-yCco/eutoC5M6zNz6zrS07/ozNbxrRSNafatTio2y6Q='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6Z6JolCc1EOkSqxrehPqR7Pt6CrhDdOojD1l94CB3zU='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#094A28">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -876,7 +876,7 @@ td .face{width:24px;height:24px;margin:-5px 7px -4px 0}
    truth and the cloud is only a pipe, so scoring never waits on signal. Mirrors Mound Book's design and shares its Firebase project.
    Every number on every screen is computed by replaying the game's play list, so a correction anywhere fixes everything. */
 { const n = document.getElementById("nostart"); if(n) n.remove(); }   // the script is running: see #nostart
-const BS_VERSION = "0.37.0";
+const BS_VERSION = "0.38.0";
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const rid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -10344,6 +10344,50 @@ function viewPublic(){
   return h;
 }
 
+/* ---------- VOTC LIVE LOCK SCREENS (0.38.0) ----------
+   The club's iPhone app (VOTC Live) shows a live game's score on fans' lock screens and in the Dynamic Island. With the app
+   closed, that score moves only when the VOTC server pushes it, and the server looks only when it's told to. So after each write
+   of a game's public copy (hoopsPublic/<gid>, Sync's pubSend) the scoring device pokes it with the game's id and nothing
+   else: the server reads the public feed itself. Fire and forget: 8 s, errors ignored, the next poke makes up for a
+   missed one, and one poke per game is in flight (writes that land meanwhile get one more poke after it).
+   The body goes as plain text, not application/json. That keeps it a simple request with no CORS preflight (their server
+   answers OPTIONS with 405), so the push happens even while the browser can't show this page the server's answer. Once
+   the answers carry Access-Control-Allow-Origin, an answer with "starts": true runs the My Teams push-to-start loop
+   (/api/live/starts, three phones a call, until more is false, at most 100 calls, one loop per game on this device).
+   Off on a copy served from this computer (localhost, a file), so a test never pokes the real server about a made-up
+   game. The fan page off (Setup) means no public writes, so no pokes either. */
+const Votc = (() => {
+  const st = {url:"https://votc-live.expo.app/api/live/", on:!/^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|)$/i.test(location.hostname),
+    busy:{}, again:{}, starting:{}, sent:0, last:null};
+  const HOOPS = /^\d{4}-\d{2}-\d{2}-(girls|boys)$/, GAME = /^[A-Za-z0-9_-]{1,120}$/;
+  async function call(path, body){
+    const ac = typeof AbortController === "function" ? new AbortController() : null, t = ac ? setTimeout(() => ac.abort(), 8000) : 0;
+    try{
+      const r = await fetch(st.url + path, {method:"POST", body:JSON.stringify(body), mode:"cors", credentials:"omit", cache:"no-store", referrerPolicy:"no-referrer", signal:ac ? ac.signal : undefined});
+      return r.ok ? await r.json() : null;
+    }catch(e){ return null; }
+    finally{ clearTimeout(t); }
+  }
+  function poke(id){
+    try{
+      if(!st.on || PUB || OBS || typeof fetch !== "function" || !HOOPS.test(String(id))) return;
+      if(st.busy[id]){ st.again[id] = true; return; }
+      st.busy[id] = true; st.sent++;
+      call("poke", {hoops:id}).then(a => {
+        st.last = {at:Date.now(), id, a};
+        if(a && a.starts === true && typeof a.gameId === "string" && GAME.test(a.gameId)) starts(a.gameId);
+      }).catch(() => {}).finally(() => { st.busy[id] = false; if(st.again[id]){ st.again[id] = false; poke(id); } });
+    }catch(e){}
+  }
+  async function starts(gameId){
+    if(st.starting[gameId]) return;
+    st.starting[gameId] = true;
+    try{ for(let i = 0; i < 100; i++){ const a = await call("starts", {gameId}); if(!a || a.more !== true) break; } }
+    finally{ delete st.starting[gameId]; }
+  }
+  return {poke, st};
+})();
+
 /* ---------- LIVE SYNC (Firebase) ----------
    Same Firebase project as Mound Book (moundbook-ghs), same sign-in. Brier Stats keeps its own people list (hoopsMembers)
    in four groups (see canScore): Admins, Coaches, Scorers and Viewers. A Coach or an Admin lets each person in. The scoring
@@ -10742,6 +10786,7 @@ const Sync = (() => {
     try{
       // w: the rules take a game's public copy only from the device the game names as its scorer.
       await fb.setDoc(fb.doc(db, "hoopsPublic", id), {j:JSON.stringify(snap), upd:snap.upd, w:g.writer || S.dev});
+      Votc.poke(id);   // fans' iPhone lock screens (VOTC Live) follow the copy that just landed
       if((S.games[id] || {}).rz !== rz) return;   // reset while this was on its way: no season row with the old score
       // The results row changes at each period break and the final, and again when a fix after the final moves the score.
       const row = seasonRow(g), rk = row.status + ":" + row.us + "-" + row.them + row.rv;
