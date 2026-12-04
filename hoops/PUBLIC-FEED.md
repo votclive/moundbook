@@ -2,7 +2,7 @@
 
 Everything the fan page, the score bug and any other app (the VOTC gameday app, say) can read with no sign-in. It all lives in the `moundbook-ghs` Firestore, collection `hoopsPublic`. Read only. New fields get added over time; existing ones keep their names and meaning.
 
-After each write of a game doc (`<gid>`) the scoring device pokes the VOTC server (`POST https://votc-live.expo.app/api/live/poke`, body `{"hoops": "<gid>"}`, 0.38.0), which reads `<gid>` and `_board` itself and pushes the score to iPhone lock screens. A second game the same day for the same team (`<date>-girls-2`) isn't poked: the VOTC server only knows `<date>-girls` and `<date>-boys`.
+After each write of a game doc (`<gid>`) the scoring device pokes the VOTC server (`POST https://votc-live.expo.app/api/live/poke`, body `{"hoops": "<gid>"}`, 0.38.0), which reads `<gid>` and `_board` itself and pushes the score to iPhone lock screens. Since 0.38.1 a second game the same day for the same team (`<date>-girls-2`) is poked too: the VOTC server reads `_season` for the day's games and picks which one a scheduled game shows (its own by opponent, else a live test while the scheduled one hasn't started). The scoring device also pokes after a game's doc is deleted (a reset, a game made a scrimmage); the server then takes that game off every lock screen.
 
 Each write costs one read for every listener, so listen to one game doc at a time and use a one-time read for `_stats`.
 
