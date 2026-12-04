@@ -5,7 +5,7 @@
 <!-- The page's lock: the only script that may run is the one in this file (named by the SHA-256 of its text) and files
      from this folder (fb.js). Text that turns up in the page from a roster, a game or the cloud can never run as code.
      After ANY edit to the script, run "python3 hoops/stamp.py hoops": with a stale hash the browser runs nothing. -->
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-FJxpcq4lsLRGL21ZhOuvWZS/VfrSmH/NjK7yxWngBLE='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-tpCCSnAQbq8TDX1639+LHi5nfi0LcbJPblQU1nH7yY8='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#094A28">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -313,6 +313,72 @@ body.obs main .wrap{max-width:none;padding:0;margin:0}
 .ocard .ld{padding:12px 28px 16px;font-size:24px;font-weight:800;text-transform:none;font-family:var(--f-body)}
 .ocard .ld h4{margin:0 0 6px;font-family:var(--f-display);font-size:20px;letter-spacing:.1em;text-transform:uppercase;color:#555}
 .ocard .ld div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The college look (?bug&look=espn, 0.39.0): a dark slab with each team's color at its ends, the period and clock in a
+   white tab that rises out of the middle, and a tray under the bar for fouls and timeouts, where a line slides in. */
+.eb{position:absolute;left:50%;bottom:54px;width:840px;height:104px;margin-left:-420px;color:#fff;font-family:var(--f-display);text-transform:none}
+.ostage.top .eb{top:48px;bottom:auto}
+.eb .slab{position:absolute;left:0;right:0;top:0;height:64px;z-index:2;display:grid;grid-template-columns:66px minmax(0,1fr) 108px 150px 108px minmax(0,1fr) 66px;align-items:stretch;border-radius:16px;background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,0) 52%),linear-gradient(180deg,#1d2024,#0d0f11);box-shadow:0 26px 50px -12px rgba(0,0,0,.65),0 6px 14px rgba(0,0,0,.3),inset 0 0 0 1px rgba(255,255,255,.07)}
+.eb .lg{display:grid;place-items:center;color:var(--xi);background:linear-gradient(115deg,rgba(255,255,255,.22),rgba(255,255,255,0) 45%),linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,0) 42%,rgba(0,0,0,.36)),var(--xf)}
+.eb .lg.l{--xf:var(--lf);--xi:var(--li);border-radius:16px 0 0 16px}
+.eb .lg.r{--xf:var(--rf);--xi:var(--ri);border-radius:0 16px 16px 0}
+.eb .lg b{font-weight:900;font-size:28px;line-height:1}
+.eb .lg .bob{display:block;width:52px;height:51px;background:url(bobcat-head.png) center/contain no-repeat}
+.eb .lg .lgi{display:block;width:50px;height:50px;box-sizing:border-box;padding:6px;border-radius:50%;background-color:#fff;background-origin:content-box;background-position:center;background-size:contain;background-repeat:no-repeat;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.eb .nm{display:grid;align-content:center;gap:5px;padding:0 16px;min-width:0}
+.eb .nm.r{justify-items:end;text-align:right}
+.eb .nm b{font-weight:800;font-size:34px;line-height:1;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.eb .nm small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 16px/1.1 var(--f-body);color:rgba(255,255,255,.62)}
+.eb .scw{position:relative;display:grid;place-items:center;overflow:hidden;background:rgba(0,0,0,.3);box-shadow:inset 1px 0 0 rgba(255,255,255,.06),inset -1px 0 0 rgba(255,255,255,.06)}
+.eb .sc{display:inline-grid;justify-items:center;align-items:center;min-width:1.15em;font-weight:900;font-size:60px;line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 4px 14px rgba(0,0,0,.5)}
+.eb .sc .d{grid-area:1/1;transition:transform .34s cubic-bezier(.2,.9,.3,1.35),opacity .2s}
+.eb .sc .d.in{transform:translateY(62%);opacity:0}
+.eb .sc .d.out{transform:translateY(-62%);opacity:0}
+.eb .fx{position:absolute;inset:-20px;opacity:0;background:radial-gradient(closest-side,rgba(255,255,255,.55),rgba(255,255,255,0))}
+.eb .fx.hit{animation:ebglow 1.2s ease-out}
+@keyframes ebglow{0%{opacity:0;transform:scale(.6)}18%{opacity:1;transform:scale(1.05)}100%{opacity:0;transform:scale(1.2)}}
+.eb .cb{position:relative;margin-top:-9px;display:grid;place-content:center;justify-items:center;gap:3px;border-radius:12px 12px 0 0;color:#0d0f11;background:linear-gradient(180deg,#fff,#e7ece9);box-shadow:0 -8px 20px rgba(0,0,0,.28)}
+.eb .per{font-weight:800;font-size:17px;line-height:1;letter-spacing:.16em;color:#094A28;white-space:nowrap}
+.eb .per:empty{display:none}
+.eb .per.un{font:700 12px/1 var(--f-body);letter-spacing:.12em;color:#8A1C1C}
+.eb .clk{font-weight:800;font-size:38px;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.eb .clk.sm{font-size:29px}
+.eb .ar{position:absolute;top:50%;margin-top:-7px;width:10px;height:14px;background:#0d0f11;opacity:0;transition:opacity .3s}
+.eb .ar.l{left:10px;clip-path:polygon(100% 0,0 50%,100% 100%)}
+.eb .ar.r{right:10px;clip-path:polygon(0 0,100% 50%,0 100%)}
+.eb[data-poss=l] .ar.l,.eb[data-poss=r] .ar.r{opacity:1}
+.eb .tray{position:absolute;left:66px;right:66px;bottom:0;height:40px;overflow:hidden;border-radius:0 0 14px 14px;background:linear-gradient(180deg,#121417,#25292d 30%,#1d2023);box-shadow:0 22px 40px -12px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.05)}
+.eb .ux{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:150px;padding:0 16px;transition:transform .45s cubic-bezier(.2,.9,.25,1.1),opacity .3s}
+.eb .half{display:flex;align-items:center;gap:10px;min-width:0}.eb .half.r{justify-content:flex-end}
+.eb .sub{display:flex;align-items:center;gap:9px;font:700 14px/1 var(--f-body);letter-spacing:.08em;color:rgba(255,255,255,.8);white-space:nowrap}
+.eb .pips{display:inline-flex;gap:5px}.eb .pips i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.eb .bn{font:700 11px/1 var(--f-body);font-style:normal;letter-spacing:.12em;padding:4px 8px 3px;border-radius:999px;background:#fff;white-space:nowrap;opacity:0;transform:scale(.6);transition:opacity .3s,transform .45s cubic-bezier(.2,.9,.3,1.4)}
+.eb .bn.l{color:var(--ll)}.eb .bn.r{color:var(--rl)}
+.eb.bon-l .bn.l,.eb.bon-r .bn.r{opacity:1;transform:none}
+.eb .tk{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;transform:translateY(100%);transition:transform .45s cubic-bezier(.2,.9,.25,1.1),opacity .3s;background:linear-gradient(90deg,#1d2023,#2c3136 50%,#1d2023)}
+.eb .tk[data-sd=l]{background:linear-gradient(90deg,rgba(0,0,0,0),rgba(0,0,0,.55) 46%,#1d2023 92%),var(--lf)}
+.eb .tk[data-sd=r]{background:linear-gradient(270deg,rgba(0,0,0,0),rgba(0,0,0,.55) 46%,#1d2023 92%),var(--rf)}
+.eb .tk.up{opacity:1;transform:none}
+.eb .tk.up~.ux{opacity:0;transform:translateY(-100%)}
+.eb .tkin{display:inline-flex;align-items:center;gap:12px;white-space:nowrap}
+.eb .tg{font-weight:800;font-size:16px;line-height:1;letter-spacing:.12em;padding:5px 11px 4px;border-radius:999px;background:#fff;color:#0d0f11}
+.eb .tg.l{color:var(--ll)}.eb .tg.r{color:var(--rl)}
+.eb .tx{display:inline-flex;align-items:baseline;gap:12px}
+.eb .tx b{font-weight:800;font-size:24px;line-height:1;letter-spacing:.05em;text-transform:uppercase}
+.eb .tx b.nmx{font:700 20px/1 var(--f-body);letter-spacing:0;text-transform:none}
+.eb .tx small{font:600 16px/1 var(--f-body);color:rgba(255,255,255,.8)}
+.eb .tmr{display:inline-flex;align-items:baseline;gap:6px;padding:3px 10px 2px;border-radius:999px;background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.eb .tmr small{font:700 11px/1 var(--f-body);letter-spacing:.14em;color:rgba(255,255,255,.75)}
+.eb .tmr i{font-style:normal;font-weight:800;font-size:21px;line-height:1;font-variant-numeric:tabular-nums}
+.eb .fc{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--xf);color:var(--xi);box-shadow:inset 0 0 0 2px #fff}
+.eb .fc.l{--xf:var(--lf);--xi:var(--li)}.eb .fc.r{--xf:var(--rf);--xi:var(--ri)}
+.eb .fc b{font-weight:900;font-size:15px;line-height:1}
+.eb .st{font-weight:900;font-size:24px;line-height:1}
+.eb .pops{position:absolute;inset:0;pointer-events:none;z-index:6}
+.eb .pop{position:absolute;left:var(--x);bottom:110px;padding:3px 12px;border-radius:8px;background:#fff;box-shadow:0 10px 22px rgba(0,0,0,.45);white-space:nowrap;animation:ebpop 1.5s cubic-bezier(.2,.9,.3,1) forwards}
+.ostage.top .eb .pop{bottom:auto;top:110px}
+.eb .pop.l{color:var(--ll)}.eb .pop.r{color:var(--rl)}
+.eb .pop b{font-weight:900;font-size:34px;line-height:1}
+@keyframes ebpop{0%{transform:translate(-50%,18px) scale(.5);opacity:0}20%{transform:translate(-50%,-4px) scale(1.08);opacity:1}32%{transform:translate(-50%,0)}75%{opacity:1}100%{transform:translate(-50%,-22px);opacity:0}}
 .board.big .half{padding:12px 10px 14px}
 .board.big .t{font-size:30px}
 .board.big .st{font-size:15px}
@@ -876,7 +942,7 @@ td .face{width:24px;height:24px;margin:-5px 7px -4px 0}
    truth and the cloud is only a pipe, so scoring never waits on signal. Mirrors Mound Book's design and shares its Firebase project.
    Every number on every screen is computed by replaying the game's play list, so a correction anywhere fixes everything. */
 { const n = document.getElementById("nostart"); if(n) n.remove(); }   // the script is running: see #nostart
-const BS_VERSION = "0.38.1";
+const BS_VERSION = "0.39.0";
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const rid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -2218,7 +2284,7 @@ function signalFlag(g){
 function draw(){
   pendingRender = false; Board.check();
   if(PUB){ $("#view").innerHTML = viewPublic(); return; }
-  if(OBS){ $("#view").innerHTML = viewBug(); return; }
+  if(OBS){ if(EB.on) EB.draw(); else $("#view").innerHTML = viewBug(); return; }
   if(ui.tab === "stats" && !canCoach()) ui.tab = "games";   // Stats: Coaches and Admins only; the PA and broadcast pages: Admins (and the PA pass)
   if((ui.tab === "ann" && !ANN_ONLY || ui.tab === "bc" && !BC_ONLY) && !paOk()) ui.tab = "box";
   if(!tabOk(ui.tab) && !(ui.tab === "ann" && ANN_ONLY) && !(ui.tab === "bc" && BC_ONLY)) ui.tab = tabHome();   // only what this login can use
@@ -10037,7 +10103,7 @@ const BS = {phase:"loading", bug:null, full:null, had:false, gone:false, gid:nul
 const BugRead = (() => {
   async function start(){
     addEventListener("resize", render);
-    if(BS.q.has("demo")){ demo(); return; }
+    if(BS.q.has("demo")){ if(EB.on && !/^(half|final)$/.test(BS.q.get("demo") || "")) EB.demo(); else demo(); return; }
     try{
       const fb = viaRelay(await import(new URL("fb.js", document.baseURI).href));
       const app = fb.initializeApp(FB, "brierbug"), db = fb.initializeFirestore(app, {localCache:fb.memoryLocalCache()});
@@ -10120,6 +10186,253 @@ function viewBug(){
   const arrow = fin || !b.poss ? "" : b.poss === ha.away ? "◀" : "▶";
   return wrap(`<div class="obug">${tm(ha.away)}<div class="per${ov.per ? " clk" : ""}"><span class="pl">${esc(lbl)}</span>${ov.tag === "unofficial" ? `<small class="unof">UNOFFICIAL</small>` : arrow ? `<small>${arrow}</small>` : ""}</div>${tm(ha.home)}</div>`);
 }
+/* ---------- the score bug's college look (?bug&look=espn, or /hoops/bug/?look=espn) ----------
+   Kevin (0.39.0) picked the college-broadcast look from the score bug concepts. It has its own link, so the first bug
+   stays exactly as it was. Same data (hoopsPublic/_bug, the gym board, the game's public copy), but the bar is drawn once
+   and changed in place: a score rolls up, a +2 pops over it, and a line slides in under the bar for six seconds. The lines
+   come from what changes between updates, one at a time (a run outranks the rest and cuts in): 6 or more unanswered points,
+   a lead change, a tie, a team reaching the bonus, a timeout, 2:30 of game time without a field goal, and a player reaching
+   10, 15, 20, 25 or 30 points (from the public copy, so none while the fan page is off). Runs and droughts are timed by the
+   board's clock as this page saw it run; with no board a run has no timer and droughts never show. A page opened mid-game
+   counts from what it sees (the night's lead changes and ties come from the public copy whenever it has the same score).
+   Halftime and the final show the first bug's card. &demo plays a made-up stretch of a third quarter on a loop. */
+const EB = (() => {
+  const on = OBS && BS.q.get("look") === "espn", SIDES = ["us", "them"], other = tm => tm === "us" ? "them" : "us";
+  const st = {el:null, key:"", sd:{us:"r", them:"l"}, nm:{us:{mas:""}, them:{mas:""}}, id:null, sc:null, bsc:null, tol:null, bon:null, ev:[], leader:null, lc:0, ties:0,
+    known:false, gs:0, last:null, clk:false, lastFG:{us:0, them:0}, dr:{us:false, them:false}, pts:null, ptsOf:null, fullSeen:null, cardSn:null,
+    queue:[], cur:null, shown:null, curAt:0, gap:0, hideT:0, iv:0};
+  const fmt = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  const ord = n => n + ([, "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || "th");
+  const lead = sc => sc.us === sc.them ? null : sc.us > sc.them ? "us" : "them";
+  const tols = b => { const n = t => { const x = (b.tol || {})[t] || {}; return x[60] + x[30] || 0; }; return {us:n("us"), them:n("them")}; };
+  const perWord = (q, Q) => q <= Q ? (Q === 2 ? ["1ST HALF", "2ND HALF"] : ["1ST", "2ND", "3RD", "4TH"])[q - 1] || "Q" + q : q === Q + 1 ? "OT" : (q - Q) + "OT";
+  const gOf = b => ({id:b.id, date:b.date, team:b.team, usName:b.usName, opp:b.opp, oi:b.oi, ha:b.ha, quarters:b.quarters, status:b.status});
+  const rOf = b => ({q:b.q, brk:!!b.brk, sc:b.sc, poss:b.poss});
+  const view = () => BS.board && BS.board.on() ? BS.board.view() : null;
+  // The white tab: the period over the board's clock, or the period (and UNOFFICIAL when the board's feed is lost) alone.
+  function tab(ov, g, R, fin){
+    const Q = g.quarters || 4, un = ov.tag === "unofficial" ? "UNOFFICIAL" : "";
+    if(fin){ const lq = R.brk ? R.q - 1 : R.q; return ["", lq > Q ? "FINAL/" + (lq - Q > 1 ? (lq - Q) + "OT" : "OT") : "FINAL"]; }
+    const v = ov.per ? view() : null;
+    if(v && v.s != null) return [perWord(v.q || R.q, Q), clockText(v.s)];
+    if(R.brk){ const l = nowLabel(g, R); return [un, l === "HALFTIME" ? "HALF" : l === "END REG" ? "END REG" : "END " + perWord(R.q - 1, Q)]; }
+    return [un, perWord(R.q, Q)];
+  }
+  function setTab(p, c){
+    const P = st.el.querySelector(".per"), C = st.el.querySelector(".clk");
+    if(P.textContent !== p){ P.textContent = p; P.classList.toggle("un", p === "UNOFFICIAL"); }
+    if(C.textContent !== c){ C.textContent = c; C.classList.toggle("sm", c.length > 7); }
+  }
+  function build(host, b, g, k, top){
+    const ha = homeAway(g), L = ha.away, Rt = ha.home, o = oppInfo(g.opp, g), ink = {us:teamInk(g, "us"), them:teamInk(g, "them")}, lc = Logos.cls(g.opp);
+    st.sd = {[L]:"l", [Rt]:"r"}; st.nm = {us:{ab:"GHS", mas:usName(g)}, them:{ab:o.abbr, mas:oppNick(g) || g.opp}};
+    const logo = tm => tm === "us" ? `<i class="bob" role="img" aria-label="Greenbrier"></i>` : lc ? `<i class="lgi ${lc}" role="img" aria-label="${esc(g.opp)}"></i>` : `<b>${esc(o.abbr)}</b>`;
+    const side = (tm, x) => ({lg:`<span class="lg ${x}">${logo(tm)}</span>`, nm:`<span class="nm ${x}"><b>${esc(st.nm[tm].ab)}</b><small>${esc(st.nm[tm].mas)}</small></span>`,
+      sc:`<span class="scw ${x}"><i class="fx ${x}"></i><span class="sc ${x}"></span></span>`});
+    const A = side(L, "l"), B = side(Rt, "r");
+    host.innerHTML = `<div class="ostage${top ? " top" : ""}" style="transform:scale(${k})"><div class="eb" style="--lf:${ink[L].fill};--li:${ink[L].ink};--ll:${ink[L].line};--rf:${ink[Rt].fill};--ri:${ink[Rt].ink};--rl:${ink[Rt].line}">`
+      + `<div class="slab">${A.lg}${A.nm}${A.sc}<div class="cb"><i class="ar l"></i><i class="ar r"></i><span class="per"></span><span class="clk"></span></div>${B.sc}${B.nm}${B.lg}</div>`
+      + `<div class="tray"><div class="tk"><div class="tkin"></div></div><div class="ux"><span class="half l"><span class="sub l"></span><em class="bn l">BONUS</em></span><span class="half r"><em class="bn r">BONUS</em><span class="sub r"></span></span></div></div>`
+      + `<div class="pops"></div></div></div>`;
+    st.el = host.querySelector(".eb"); st.shown = null;
+  }
+  // A number swaps in from below; a basket counts up one point at a time.
+  function swap(el, v, anim){
+    if(!anim){ el.textContent = ""; const n = document.createElement("span"); n.className = "d"; n.textContent = v; el.appendChild(n); return; }
+    const olds = el.querySelectorAll(".d:not(.out)"), n = document.createElement("span"); n.className = "d in"; n.textContent = v; el.appendChild(n);
+    void n.offsetWidth; n.classList.remove("in"); olds.forEach(o => { o.classList.add("out"); setTimeout(() => o.remove(), 420); });
+  }
+  function roll(el, from, to){ clearTimeout(el._t); let v = from; const step = () => { v++; swap(el, v, true); if(v < to) el._t = setTimeout(step, 160); }; step(); }
+  function pop(x, p, sc){
+    let px = sc.offsetWidth / 2; for(let e = sc; e && e !== st.el; e = e.offsetParent) px += e.offsetLeft;
+    const d = document.createElement("span"); d.className = "pop " + x; d.style.setProperty("--x", px + "px"); d.innerHTML = `<b>+${p}</b>`;
+    st.el.querySelector(".pops").appendChild(d); setTimeout(() => d.remove(), 2100);
+    st.el.querySelectorAll(".fx." + x).forEach(e => { e.classList.remove("hit"); void e.offsetWidth; e.classList.add("hit"); });
+  }
+  function paint(b, ov, g, R, fin, fresh){
+    const el = st.el, t = tols(b);
+    for(const tm of SIDES){
+      const x = st.sd[tm], sc = el.querySelector(".sc." + x), v = +ov.sc[tm] || 0, was = sc.dataset.v === undefined ? null : +sc.dataset.v;
+      if(was !== v){ sc.dataset.v = v;
+        if(fresh || was === null || v < was || v - was > 3) swap(sc, v, false); else { roll(sc, was, v); pop(x, v - was, sc); } }
+      const sub = el.querySelector(".sub." + x), h = fin ? "" : `<span class="pips">${"<i></i>".repeat(Math.max(0, Math.min(6, t[tm])))}</span><span>${+(ov.tf || {})[tm] || 0} FOULS</span>`;
+      if(sub.dataset.h !== h){ sub.dataset.h = h; sub.innerHTML = h; }
+      el.classList.toggle("bon-" + x, !fin && !!(ov.bonus || {})[tm]);
+    }
+    el.dataset.poss = fin || !b.poss ? "" : st.sd[b.poss] || "";
+    const [p, c] = tab(ov, g, R, fin); setTab(p, c);
+  }
+  /* The lines */
+  function tickHTML(it){
+    const x = it.tm ? st.sd[it.tm] : "", M = it.tm ? st.nm[it.tm].mas : "", sc = st.sc || {us:0, them:0};
+    const tag = t => `<span class="tg${x ? " " + x : ""}">${t}</span>`, tx = (b, sm, c) => `<span class="tx"><b${c ? ` class="${c}"` : ""}>${esc(b)}</b>${sm ? `<small>${esc(sm)}</small>` : ""}</span>`;
+    const tmr = since => since == null ? "" : `<span class="tmr"><small>LAST</small><i data-since="${since}">${fmt(st.gs - since)}</i></span>`;
+    switch(it.type){
+      case "run": return tag("RUN") + tx(`${M} ${it.a}-0`) + tmr(it.since);
+      case "drought": return tag("COLD") + tx(`${M}: NO FIELD GOAL`) + tmr(it.since);
+      case "hot": return `<span class="fc ${x}"><b>${esc(it.num)}</b></span>` + tx(it.name || M, it.tpm ? `${it.tpm} three${it.tpm > 1 ? "s" : ""} tonight` : "", it.name ? "nmx" : "") + `<span class="st">${it.pts} PTS</span>`;
+      case "lead": return tag("LEAD CHANGE") + tx(`${M} LEAD ${sc[it.tm]}-${sc[other(it.tm)]}`, it.n ? `${ord(it.n)} of the night` : "");
+      case "tie": return tag("TIED") + tx(`${sc.us}-${sc.them}`, it.n ? `${ord(it.n)} tie of the night` : "");
+      case "bonus": return tag("BONUS") + tx(`${M} IN THE BONUS`, `${st.nm[other(it.tm)].mas} have ${it.n} team fouls`);
+      case "to": return tag("TIMEOUT") + tx(M, `${it.left} left`);
+    }
+    return "";
+  }
+  function show(it, fresh){
+    const el = st.el; if(!el) return;
+    const tk = el.querySelector(".tk");
+    if(!it){ tk.classList.remove("up"); st.shown = null; return; }
+    const same = st.shown === it && tk.classList.contains("up") && !fresh;
+    el.querySelector(".tkin").innerHTML = tickHTML(it); tk.dataset.sd = it.tm ? st.sd[it.tm] : "n"; st.shown = it;
+    if(!same){ tk.classList.remove("up"); void tk.offsetWidth; tk.classList.add("up"); }
+  }
+  // Still true by the time it would show (a tie that's been broken, a lead lost, a bonus gone with the quarter): a line
+  // waits at most 20 seconds; a run and a drought last as long as they're true.
+  function valid(it){
+    const b = BS.bug, sc = st.sc;
+    if(!b || b.id !== st.id || b.status !== "live" || !sc) return false;
+    if(it.type !== "run" && it.type !== "drought" && Date.now() - it.at > 20000) return false;
+    if(it.type === "tie") return sc.us === sc.them;
+    if(it.type === "lead") return sc[it.tm] > sc[other(it.tm)];
+    if(it.type === "bonus") return !!(b.bonus || {})[it.tm];
+    if(it.type === "run"){ const e = st.ev[st.ev.length - 1]; return !!e && e.tm === it.tm; }
+    if(it.type === "drought") return st.dr[it.tm];
+    return true;
+  }
+  function push(it){
+    it.at = Date.now();
+    if(it.type === "run"){
+      if(st.cur && st.cur.type === "run" && st.cur.tm === it.tm){ Object.assign(st.cur, it); show(st.cur); armHide(5400); return; }
+      const q = st.queue.find(x => x.type === "run" && x.tm === it.tm); if(q){ Object.assign(q, it); return; }
+    }
+    st.queue = st.queue.filter(x => !(x.type === it.type && x.tm === it.tm && x.num === it.num)); st.queue.push(it); st.queue.sort((a, b) => b.pr - a.pr);
+    if(!st.cur){ if(Date.now() >= st.gap) next(); }
+    else if(it.pr > st.cur.pr && Date.now() - st.curAt > 1800) hideNow();
+  }
+  function next(){
+    if(st.cur) return;
+    while(st.queue.length && !valid(st.queue[0])) st.queue.shift();
+    st.cur = st.queue.shift() || null; if(!st.cur) return;
+    st.curAt = Date.now(); show(st.cur); armHide(6000);
+  }
+  function armHide(ms){ clearTimeout(st.hideT); st.hideT = setTimeout(hideNow, ms); }
+  function hideNow(){ clearTimeout(st.hideT); st.cur = null; show(null); st.gap = Date.now() + 700; setTimeout(next, 720); }
+  function drop(type, tm){ st.queue = st.queue.filter(x => !(x.type === type && x.tm === tm)); if(st.cur && st.cur.type === type && st.cur.tm === tm) hideNow(); }
+  function clear(){ st.queue = []; clearTimeout(st.hideT); st.cur = null; show(null); }
+  function fg(tm){ st.lastFG[tm] = st.gs; st.dr[tm] = false; drop("drought", tm); }
+  /* What changed since the last update */
+  function reset(b, ov){
+    clear();
+    Object.assign(st, {id:b.id, sc:{...ov.sc}, bsc:{...b.sc}, tol:tols(b), bon:{...(b.bonus || {})}, ev:[], leader:lead(ov.sc), lc:0, ties:0, known:!ov.sc.us && !ov.sc.them,
+      lastFG:{us:st.gs, them:st.gs}, dr:{us:false, them:false}, pts:null, ptsOf:null, fullSeen:null});
+    seed();
+  }
+  // The night's lead changes and ties (and who led last) from the public copy, whenever it has the score this page shows.
+  function seed(){
+    const sn = BS.full; if(!sn || sn.id !== st.id || !st.sc || !sn.fl || !sn.sc || sn.sc.us !== st.sc.us || sn.sc.them !== st.sc.them) return;
+    st.lc = sn.fl.lc || 0; st.ties = sn.fl.ties || 0; st.known = true;
+    const fw = Array.isArray(sn.fw) ? sn.fw : []; for(let i = fw.length - 1; i >= 0; i--){ const d = (fw[i] || [])[2] - (fw[i] || [])[3]; if(d){ st.leader = d > 0 ? "us" : "them"; break; } }
+  }
+  function watch(b, ov){
+    if(b.status !== "live"){ if(st.cur || st.queue.length) clear(); return; }
+    if(st.id !== b.id){ reset(b, ov); return; }
+    const now = ov.sc, old = st.sc, ups = SIDES.filter(tm => now[tm] > old[tm]), downs = SIDES.filter(tm => now[tm] < old[tm]);
+    // A board that takes a basket as +1 twice: the book's own +2 or +3 still counts as the field goal.
+    for(const tm of SIDES) if((b.sc[tm] || 0) - (st.bsc[tm] || 0) >= 2) fg(tm);
+    for(const tm of downs){ let x = old[tm] - now[tm];
+      for(let i = st.ev.length - 1; i >= 0 && x > 0; i--) if(st.ev[i].tm === tm){ const t = Math.min(x, st.ev[i].p); st.ev[i].p -= t; x -= t; if(!st.ev[i].p) st.ev.splice(i, 1); }
+      drop("run", "us"); drop("run", "them"); }
+    for(const tm of ups){ const p = now[tm] - old[tm]; st.ev.push({tm, p, g:st.clk ? st.gs : null}); if(st.ev.length > 60) st.ev.shift(); if(p >= 2) fg(tm); drop("run", other(tm)); }
+    st.sc = {...now}; st.bsc = {...b.sc};   // the new score first, so a line checks (and reads) the score it's about
+    if(ups.length === 1 && !downs.length){
+      const tm = ups[0], w = lead(now);
+      if(!w && old.us !== old.them){ st.ties++; push({type:"tie", n:st.known ? st.ties : 0, pr:2}); }
+      else if(w && st.leader && w !== st.leader){ st.lc++; push({type:"lead", tm:w, n:st.known ? st.lc : 0, pr:2}); }
+      let a = 0, since = null; for(let i = st.ev.length - 1; i >= 0 && st.ev[i].tm === tm; i--){ a += st.ev[i].p; since = st.ev[i].g; }
+      if(a >= 6) push({type:"run", tm, a, since, pr:3});
+    }
+    if(ups.length || downs.length){ const w = lead(now); if(w) st.leader = w; }
+    for(const tm of SIDES){ const bon = !!(b.bonus || {})[tm]; if(bon && !st.bon[tm]) push({type:"bonus", tm, n:(b.tf || {})[other(tm)] || 0, pr:1}); st.bon[tm] = bon; }
+    const t = tols(b); for(const tm of SIDES) if(t[tm] < st.tol[tm]) push({type:"to", tm, left:t[tm], pr:2}); st.tol = t;
+    seed();
+  }
+  // A player reaching 10, 15, 20, 25 or 30 points, from the game's public copy (first look: just what they have).
+  function hot(){
+    const sn = BS.full; if(sn === st.fullSeen) return; st.fullSeen = sn;
+    if(!sn || sn.id !== st.id || !sn.box || sn.status !== "live") return;
+    seed();
+    const now = {}; for(const tm of SIDES) (Array.isArray(sn.box[tm]) ? sn.box[tm] : []).forEach(a => { if(Array.isArray(a)) now[tm + "|" + a[0] + "|" + a[1]] = {tm, num:String(a[0] ?? ""), name:String(a[1] || ""), pts:+a[5] || 0, tpm:+a[8] || 0}; });
+    const was = st.ptsOf === st.id ? st.pts : null; st.pts = now; st.ptsOf = st.id; if(!was) return;
+    for(const p of Object.values(now)){ const b0 = (was[p.tm + "|" + p.num + "|" + p.name] || {pts:0}).pts; let m = 0; for(const x of [10, 15, 20, 25, 30]) if(b0 < x && p.pts >= x) m = x;
+      if(m) push({type:"hot", tm:p.tm, num:p.num, name:p.name, pts:p.pts, tpm:p.tpm, pr:2}); }
+  }
+  // Four times a second: the board's clock in the tab, game time seen running (for the timers), and droughts.
+  function tick(){
+    const v = view(), live = !!(v && v.fresh && v.q != null && v.s != null), b = BS.bug;
+    if(live){ if(st.last && st.last.q === v.q && v.s < st.last.s && st.last.s - v.s < 10) st.gs += st.last.s - v.s; st.last = {q:v.q, s:v.s}; } else st.last = null;
+    st.clk = live;
+    if(live && v.run && b && b.status === "live" && b.id === st.id && st.sc) for(const tm of SIDES)
+      if(!st.dr[tm] && st.gs - st.lastFG[tm] >= 150 && (b.sc[tm] || 0) >= (st.sc[tm] || 0)){ st.dr[tm] = true; push({type:"drought", tm, since:st.lastFG[tm], pr:2}); }
+    if(!st.el || !st.el.isConnected) return;
+    if(b && b.sc && b.status === "live" && !(b.brk && b.q > (b.quarters || 4) && b.sc.us !== b.sc.them)){ const ov = bugOver(); if(ov) setTab(...tab(ov, gOf(b), rOf(b), false)); }
+    st.el.querySelectorAll("[data-since]").forEach(e => { const t = fmt(st.gs - +e.dataset.since); if(e.textContent !== t) e.textContent = t; });
+  }
+  function draw(){
+    if(!st.iv) st.iv = setInterval(tick, 250);
+    const host = $("#view"), b = BS.bug, top = BS.q.has("top"), k = Math.min(innerWidth / 1920, innerHeight / 1080);
+    let mode = "", g = null, R = null, fin = false;
+    // When to show what: the same as the first bug.
+    if(b && b.sc && !(BS.gone && BS.gid === b.id)){
+      g = gOf(b); R = rOf(b); const Q = g.quarters || 4;
+      fin = b.status === "final" || (b.brk && b.q > Q && b.sc.us !== b.sc.them);
+      if(Date.now() - (b.upd || 0) <= (fin ? 2 : 4) * 3600e3 || b.id === "demo"){
+        const half = !fin && b.brk && nowLabel(g, R) === "HALFTIME", sn = BS.full;
+        const card = (fin || half) && BS.q.get("card") !== "off" && sn && sn.id === b.id && sn.box && (fin ? sn.status === "final" || (sn.brk && sn.q > Q && sn.sc.us !== sn.sc.them) : sn.brk && sn.q === b.q);
+        mode = card ? "card" : "bar"; if(card) st.cardSn = fin ? {...sn, status:"final"} : sn;
+      }
+    }
+    const ov = !mode ? null : fin ? {sc:b.sc, tf:b.tf, bonus:b.bonus, per:null, tag:""} : bugOver();
+    if(ov) watch(b, ov);
+    hot();
+    if(mode !== "bar"){ st.el = null; st.key = ""; if(st.cur || st.queue.length) clear();
+      host.innerHTML = `<div class="ostage${top ? " top" : ""}" style="transform:scale(${k})">${mode === "card" ? bugCard(st.cardSn) : ""}</div>`; return; }
+    const key = [b.id, b.ha, b.team, b.opp, b.usName, JSON.stringify(b.oi || {}), Logos.cls(b.opp), top].join("|");
+    const fresh = !st.el || st.key !== key || !st.el.isConnected;
+    if(fresh){ build(host, b, g, k, top); st.key = key; } else st.el.parentElement.style.transform = `scale(${k})`;
+    paint(b, ov, g, R, fin, fresh);
+    if(fresh && st.cur) show(st.cur, true);
+  }
+  // A made-up stretch of a third quarter on a loop (58 seconds): every kind of line once or twice, to line the source up
+  // in OBS and see what the stream will.
+  function demo(){
+    const B = {q:3, s:372, run:true}; let T = [];
+    BS.board = {want(){}, on:() => true, view:() => ({fresh:true, q:B.q, s:B.s, run:B.run, home:null, vis:null, hf:null, vf:null})};
+    setInterval(() => { if(B.run) B.s = Math.max(0, Math.round((B.s - .25) * 100) / 100); }, 250);
+    const P = (num, name, pts, tpm) => [num, name, "", "", "", pts, 0, 0, tpm, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
+    const upd = ch => { BS.bug = {...BS.bug, ...ch, upd:Date.now()}; BS.full = {...BS.full, sc:BS.bug.sc}; render(); };
+    function score(tm, p, num){
+      const box = {...BS.full.box, [tm]:BS.full.box[tm].map(a => a[0] === num ? Object.assign([...a], {5:a[5] + p, 8:a[8] + (p === 3 ? 1 : 0)}) : a)};
+      BS.full = {...BS.full, box}; upd({sc:{...BS.bug.sc, [tm]:BS.bug.sc[tm] + p}, poss:other(tm)});
+    }
+    function foul(tm){ const tf = {...BS.bug.tf, [tm]:BS.bug.tf[tm] + 1}; upd({tf, bonus:{us:tf.them >= 5, them:tf.us >= 5}}); }
+    function timeout(tm){ const t = BS.bug.tol[tm]; B.run = false; upd({tol:{...BS.bug.tol, [tm]:t[60] ? {...t, 60:t[60] - 1} : {...t, 30:t[30] - 1}}}); }
+    function begin(){
+      T.forEach(clearTimeout); B.s = 372; B.run = true;
+      BS.bug = {v:1, id:"demo", date:pubToday(), team:"boys", usName:"Bobcats", opp:"Jo Byrns", oi:{mascot:"Red Devils", girls:"", c1:"#CC0022", c2:"#FFFFFF", abbr:"JB"}, ha:"Home", quarters:4,
+        status:"live", q:3, brk:false, sc:{us:41, them:44}, poss:"them", tf:{us:3, them:4}, bonus:{us:false, them:false}, tol:{us:{60:2, 30:2}, them:{60:1, 30:2}}, brd:1, bon:5, upd:Date.now()};
+      BS.full = {...BS.bug, fl:{lc:4, ties:3}, fw:[], plays:[], box:{us:[P("3", "Cam Johnson", 16, 2), P("10", "Christopher Montgomery", 11, 0), P("0", "Jaylen Smith", 6, 1), P("2", "Tre Davis", 4, 0), P("1", "José Núñez-O’Brien", 4, 0)],
+        them:[P("11", "Ed Eleven", 19, 2), P("3", "Al Byrns", 11, 0), P("1", "Ella Ray", 5, 1), P("5", "Sam Lee", 9, 0)]}};
+      BS.phase = "live"; st.id = null; st.key = ""; render();
+      // Their last field goal was 2:15 of game time ago (a drought shows at 15 seconds), ours 0:40 ago.
+      st.ev = [{tm:"them", p:2, g:st.gs - 135}]; st.lastFG = {them:st.gs - 135, us:st.gs - 40}; st.leader = "them";
+      T = [[1, () => foul("them")], [2.5, () => score("us", 2, "10")], [6, () => score("us", 3, "3")], [12, () => score("us", 1, "2")], [13.4, () => score("us", 1, "2")],
+        [20, () => score("us", 2, "3")], [33, () => score("them", 3, "11")], [37, () => score("them", 3, "1")], [40, () => timeout("us")], [45, () => { B.run = true; }],
+        [47, () => score("them", 2, "3")], [51, () => score("us", 2, "10")], [58, begin]].map(([t, f]) => setTimeout(f, t * 1000));
+    }
+    begin();
+  }
+  return {on, draw, demo};
+})();
 function pubRowName(r){ return `${esc(r.usName || (r.team === "girls" ? "Lady Cats" : "Bobcats"))} ${r.ha === "Away" ? "at" : "vs"} ${esc(r.opp)}`; }
 // Each team's leader in one stat, ties named ("Wing, Post 12").
 function leadCard(g, R, k, lbl){
