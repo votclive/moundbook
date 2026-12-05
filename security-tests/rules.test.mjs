@@ -412,3 +412,83 @@ describe("Unchanged on purpose (not part of the approved fixes; the ORIGINAL beh
     await works(deleteDoc(doc(ctx("admin"), "hoopsGames", GID)));
   });
 });
+
+// ======================= notes to the scorer (Brier Stats 0.40.0) =======================
+describe("Notes to the scorer (hoopsMsgs): anyone let in sends one; scorers read-mark and clear them", () => {
+  const note = (who, o = {}) => ({ g: GID, t: "Check the score: I have 34-31", by: "uid_" + who, nm: who, at: NOW, ...o });
+  test("normal use still works: a viewer, scorer, coach and admin each send a note, with or without a play", async () => {
+    await seed();
+    for (const k of ["viewer", "scorer", "coach", "admin"]) {
+      await works(setDoc(doc(ctx(k), "hoopsMsgs", "dev1-" + k), note(k)));
+      await works(setDoc(doc(ctx(k), "hoopsMsgs", "dev1-" + k + "p"), note(k, { p: "e123abc" })));
+    }
+    await works(setDoc(doc(ctx("viewer"), "hoopsMsgs", "dev1-min"), { g: GID, t: "x", by: "uid_viewer", at: NOW }));   // no name, no play
+    await works(setDoc(doc(ctx("viewer"), "hoopsMsgs", "dev1-long"), note("viewer", { t: "y".repeat(300), nm: "n".repeat(80) })));
+  });
+  test("normal use still works: people let in read and listen to the notes (the scoring iPad's listener)", async () => {
+    await seed(async db => { await setDoc(doc(db, "hoopsMsgs", "n1"), note("viewer")); });
+    for (const k of ["viewer", "scorer", "coach", "admin"]) {
+      await works(getDoc(doc(ctx(k), "hoopsMsgs", "n1")));
+      await works(getDocs(collection(ctx(k), "hoopsMsgs")));
+    }
+  });
+  test("hole is closed: a stranger, anonymous and the scoreboard relay can't read, list or send notes", async () => {
+    await seed(async db => { await setDoc(doc(db, "hoopsMsgs", "n1"), note("viewer")); });
+    const s = ctxAs("stranger", "st@x.com");
+    for (const c of [s, anon(), ctx("board")]) {
+      await closed(getDoc(doc(c, "hoopsMsgs", "n1")));
+      await closed(getDocs(collection(c, "hoopsMsgs")));
+    }
+    await closed(setDoc(doc(s, "hoopsMsgs", "x1"), { g: GID, t: "hi", by: "stranger", at: NOW }));
+    await closed(setDoc(doc(anon(), "hoopsMsgs", "x2"), { g: GID, t: "hi", by: "anon", at: NOW }));
+    await closed(setDoc(doc(ctx("board"), "hoopsMsgs", "x3"), note("board")));
+  });
+  test("hole is closed: a note can't be sent under someone else's name, oversized, misshapen or carrying extra fields", async () => {
+    await seed();
+    const v = ctx("viewer");
+    await closed(setDoc(doc(v, "hoopsMsgs", "b1"), note("viewer", { by: "uid_admin" })));          // someone else's uid
+    await closed(setDoc(doc(v, "hoopsMsgs", "b2"), note("viewer", { t: "y".repeat(301) })));       // too long
+    await closed(setDoc(doc(v, "hoopsMsgs", "b3"), note("viewer", { t: "" })));                    // empty
+    await closed(setDoc(doc(v, "hoopsMsgs", "b4"), note("viewer", { t: 5 })));                     // not words
+    await closed(setDoc(doc(v, "hoopsMsgs", "b5"), note("viewer", { g: "" })));
+    await closed(setDoc(doc(v, "hoopsMsgs", "b6"), note("viewer", { g: "g".repeat(41) })));
+    await closed(setDoc(doc(v, "hoopsMsgs", "b7"), note("viewer", { nm: "n".repeat(81) })));
+    await closed(setDoc(doc(v, "hoopsMsgs", "b8"), note("viewer", { p: 7 })));
+    await closed(setDoc(doc(v, "hoopsMsgs", "b9"), note("viewer", { at: "now" })));
+    await closed(setDoc(doc(v, "hoopsMsgs", "b10"), note("viewer", { at: NOW + 2 * DAY })));       // dated far ahead
+    await closed(setDoc(doc(v, "hoopsMsgs", "b11"), note("viewer", { ok: NOW })));                  // born read
+    await closed(setDoc(doc(v, "hoopsMsgs", "b12"), note("viewer", { html: "<b>x</b>" })));
+    await closed(setDoc(doc(v, "hoopsMsgs", "b13"), { t: "no game", by: "uid_viewer", at: NOW }));
+    await closed(setDoc(doc(v, "hoopsMsgs", "x".repeat(41)), note("viewer")));                     // id too long
+  });
+  test("read marks: a scorer and up mark a note read (ok, nothing else); a viewer and the sender can't change it", async () => {
+    await seed(async db => { await setDoc(doc(db, "hoopsMsgs", "n1"), note("viewer")); });
+    await closed(setDoc(doc(ctx("viewer"), "hoopsMsgs", "n1"), { ok: NOW }, { merge: true }));     // the sender (a viewer)
+    await closed(updateDoc(doc(ctx("viewer"), "hoopsMsgs", "n1"), { t: "changed" }));
+    await closed(updateDoc(doc(ctx("scorer"), "hoopsMsgs", "n1"), { t: "changed" }));
+    await closed(updateDoc(doc(ctx("scorer"), "hoopsMsgs", "n1"), { ok: NOW, by: "uid_scorer" }));
+    await closed(updateDoc(doc(ctx("scorer"), "hoopsMsgs", "n1"), { ok: "yes" }));
+    await works(setDoc(doc(ctx("scorer"), "hoopsMsgs", "n1"), { ok: NOW }, { merge: true }));     // Got it, as the app sends it
+    await works(updateDoc(doc(ctx("coach"), "hoopsMsgs", "n1"), { ok: NOW + 1 }));
+    await closed(setDoc(doc(ctx("scorer"), "hoopsMsgs", "gone"), { ok: NOW }, { merge: true }));  // a note already deleted stays gone
+  });
+  test("clearing: scorers delete any note, a sender only their own, a viewer nobody else's", async () => {
+    await seed(async db => {
+      await setDoc(doc(db, "hoopsMsgs", "n1"), note("viewer"));
+      await setDoc(doc(db, "hoopsMsgs", "n2"), note("coach"));
+      await setDoc(doc(db, "hoopsMsgs", "n3"), note("admin"));
+    });
+    await closed(deleteDoc(doc(ctx("viewer"), "hoopsMsgs", "n2")));
+    await works(deleteDoc(doc(ctx("viewer"), "hoopsMsgs", "n1")));
+    await works(deleteDoc(doc(ctx("scorer"), "hoopsMsgs", "n2")));
+    await closed(deleteDoc(doc(ctx("board"), "hoopsMsgs", "n3")));
+    await closed(deleteDoc(doc(anon(), "hoopsMsgs", "n3")));
+  });
+  test("nothing else moved: a viewer still writes nothing in the booth, games or public copies", async () => {
+    await seedGame();
+    const v = ctx("viewer");
+    await closed(setDoc(doc(v, "hoopsBooth", GID), { notes: "x" }));
+    await closed(setDoc(doc(v, "hoopsGames", GID), game({ rev: 6 })));
+    await closed(setDoc(doc(v, "hoopsPublic", GID), { j: "{}", upd: 2, w: "devA" }));
+  });
+});

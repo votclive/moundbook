@@ -168,6 +168,23 @@ service cloud.firestore {
       allow read: if hoopsIn();
       allow write: if hoopsScorer();
     }
+    // Notes to the scorer (Brier Stats 0.40.0, Kevin): anyone let in, viewers too, sends the iPad scoring a game a short
+    // note ("Check the score: I have 34-31"). One document per note, written once by its sender with these fields only:
+    // the game, the words (300 at most), who (their own uid), their name, when, and maybe a play's id. A scorer marks it
+    // read (ok, nothing else) or deletes it (the scoring iPad clears a game's notes at the final); the sender may take
+    // back their own. Nothing here is public.
+    function hoopsMsgOk(id, d) { return id.size() <= 40 && d.keys().hasOnly(['g', 't', 'by', 'nm', 'at', 'p'])
+        && d.g is string && d.g.size() >= 1 && d.g.size() <= 40 && d.t is string && d.t.size() >= 1 && d.t.size() <= 300
+        && d.by == request.auth.uid && d.get('nm', '') is string && d.get('nm', '').size() <= 80
+        && d.get('p', '') is string && d.get('p', '').size() <= 40
+        && d.at is number && d.at <= request.time.toMillis() + 86400000; }
+    match /hoopsMsgs/{id} {
+      allow read: if hoopsIn();
+      allow create: if hoopsIn() && hoopsMsgOk(id, request.resource.data);
+      allow update: if hoopsScorer() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ok'])
+        && request.resource.data.ok is number;
+      allow delete: if hoopsScorer() || (hoopsIn() && resource.data.by == request.auth.uid);
+    }
     // The public page: a small copy of each game (score, box score, recent plays) and the season list. Anyone can read it
     // with no sign-in; only scorers write it. Nothing private goes here: no notes, no table, no name notes.
     // With the fan page turned off (the season list's off switch) the game copies and the season stats are read only by
