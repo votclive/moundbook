@@ -5,7 +5,7 @@
 <!-- The page's lock: the only script that may run is the one in this file (named by the SHA-256 of its text) and files
      from this folder (fb.js). Text that turns up in the page from a roster, a game or the cloud can never run as code.
      After ANY edit to the script, run "python3 hoops/stamp.py hoops": with a stale hash the browser runs nothing. -->
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-aKydCZTYN3breGhe3WtNmwCzDVfNnVFxY7eCcladYzs='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-0nYBsiAw/DdW5YzPtEkYQw6irll8TT2DBFP9T//6R2I='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#094A28">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2103,7 +2103,8 @@ const PER_ASK = 90000, PER_ASK_TMO = 150000;
    Jim's MacBook, a coach's phone) does it a minute past the time, with the board read from its doc; the rules take a
    scorer's change to a game that keeps its writer, as with any fix to a game that's over, and the merge keeps Final over
    live. Whichever device is opened first after that catches up.
-   g.af: {at, why, by} once made final this way (by: from another device); {no} after Still going or Reopen. */
+   g.af: {at, why, by} once made final this way (by 1: another device, 2: the cloud job, hoops/cloud); {no} after Still going or
+   Reopen. */
 const AF = {warn:"", key:"", wake:Date.now(), un:null, bd:null, bat:0};
 const AF_SLOW = [10 * 60000, 15 * 60000], AF_FAST = [90000, 180000], AF_QUIET = 120000, AF_LATE = 60000;
 // The newest thing anyone did to the game: a play tapped, fixed, taken back or put in; an edit; Still going.
@@ -2168,7 +2169,7 @@ function afFinal(g, p, other){
 function afWhy(a){ const w = a && a.why; return w === "horn" ? "The board's clock ran out with a team ahead." : w === "end" ? "The last period ended with a team ahead." : "Nothing was put in for 15 minutes."; }
 // The FINAL flag on a game made final this way.
 function afNote(g){ const a = g && g.af; if(!a || typeof a.at !== "number" || !Number.isFinite(a.at)) return "";
-  return ` <span class="small">Made final by itself at ${esc(new Date(a.at).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}))}${a.by ? ", from another device while the scoring iPad was quiet" : ""}. ${esc(afWhy(a))}</span>`; }
+  return ` <span class="small">Made final by itself at ${esc(new Date(a.at).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}))}${a.by === 2 ? ", by the cloud check while every device was off" : a.by ? ", from another device while the scoring iPad was quiet" : ""}. ${esc(afWhy(a))}</span>`; }
 // The warning, on the scoring device only (not the PA's or Jim's page): which game, its score, when it goes final.
 function afShow(w){
   const el = $("#afwarn"); if(!el) return; const g = w && !ANN_ONLY && !BC_ONLY ? w.g : null; AF.warn = g ? g.id : "";
@@ -2180,6 +2181,14 @@ function afShow(w){
     el.innerHTML = `<div class="afw" role="alert"><div><b>${esc(head)}</b> ${esc(usName(g))} ${R.sc.us}, ${esc(g.opp)} ${R.sc.them} goes final at ${esc(at)} (<span data-afleft></span>) unless you tap Still going.</div><button class="btn primary" data-act="afno" data-gid="${esc(g.id)}">Still going</button></div>`;
     el.hidden = false; try{ navigator.vibrate && navigator.vibrate([120, 80, 120]); }catch(e){} }
   const s = Math.max(0, Math.ceil((w.p.fin - now) / 1000)), l = el.querySelector("[data-afleft]"); if(l) l.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " left";
+}
+// What the cloud job (hoops/cloud, every 5 minutes) needs from the book, worked out here where replay lives. It rides along
+// with every write of the game (Sync's push): q the period last played, us/them the book's score, Q the periods in a game,
+// horn when the scorer ended that period (0 while it's still going). The job reads nothing else from the app.
+function afSum(g){
+  try{ if(!g || !Array.isArray(g.ev)) return null; const R = replay(g), live = g.ev.filter(e => e && !e.v && !PREGAME(e)), x = live[live.length - 1];
+    return {v:1, q:R.brk ? R.q - 1 : R.q, us:R.sc.us, them:R.sc.them, Q:g.quarters || 4, n:live.length, horn:R.brk && x && x.t === "PER" ? +x.at || 0 : 0}; }
+  catch(e){ return null; }
 }
 // After a tap: a warning whose game isn't due any more goes now, not at the next tick.
 function afRefresh(){ if(!AF.warn) return; const g = S.games[AF.warn], p = g && mine(g) ? afPlan(g) : null; if(!p || Date.now() < p.warn) afShow(null); }
@@ -11293,7 +11302,7 @@ const Sync = (() => {
         // may have claimed the game, or fixed it too (the listener folds both sets of fixes together).
         if(g.writer !== S.dev && (!st.gamesSeen || st.stale)) continue;
         const rev = g.rev;
-        try{ await fb.setDoc(fb.doc(db, "hoopsGames", id), clean(g)); }
+        try{ await fb.setDoc(fb.doc(db, "hoopsGames", id), clean({...g, afs:afSum(g)})); }   // afs: for the cloud job (afSum)
         catch(e){ if(!String((e && e.code) || "").includes("permission")) throw e;
           // Reset on another device: this copy was from before it, and the listener takes the cloud's. Asked here when the
           // listener hasn't heard it yet, so the copy isn't taken for one another device is scoring.
