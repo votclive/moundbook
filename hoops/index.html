@@ -5,7 +5,7 @@
 <!-- The page's lock: the only script that may run is the one in this file (named by the SHA-256 of its text) and files
      from this folder (fb.js). Text that turns up in the page from a roster, a game or the cloud can never run as code.
      After ANY edit to the script, run "python3 hoops/stamp.py hoops": with a stale hash the browser runs nothing. -->
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6b6eVTKhH5EhUVfHPJBjFpRAuQaY39DNXXldejdMUrQ='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-aKydCZTYN3breGhe3WtNmwCzDVfNnVFxY7eCcladYzs='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#094A28">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2191,7 +2191,7 @@ function afWatch(){
       const d = boardDoc(snap.data()); AF.bd = d; AF.bat = d && d.at && d.at.toMillis ? d.at.toMillis() : Date.now(); }, () => { AF.bd = null; }) || null; }
   else if(!want && AF.un){ try{ AF.un(); }catch(e){} AF.un = null; AF.bd = null; }
 }
-setInterval(afTick, 5000);
+setInterval(() => afTick(), 5000);   // by name, so a test can hold it still (golden.js does)
 document.addEventListener("visibilitychange", () => { if(!document.hidden){ AF.wake = Date.now(); setTimeout(afTick, 4000); } });
 function perWords(g, q){ const Q = g.quarters || 4; if(q > Q) return q === Q + 1 ? "overtime" : "overtime " + (q - Q);
   return (["1st", "2nd", "3rd", "4th"][q - 1] || q + "th") + (Q === 2 ? " half" : " quarter"); }
