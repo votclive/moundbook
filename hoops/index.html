@@ -5,7 +5,7 @@
 <!-- The page's lock: the only script that may run is the one in this file (named by the SHA-256 of its text) and files
      from this folder (fb.js). Text that turns up in the page from a roster, a game or the cloud can never run as code.
      After ANY edit to the script, run "python3 hoops/stamp.py hoops": with a stale hash the browser runs nothing. -->
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-0nYBsiAw/DdW5YzPtEkYQw6irll8TT2DBFP9T//6R2I='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-+83MtE2twGGM0vLCJwXLA9Yd4UHLLwK3CWWCD3vE3gk='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#094A28">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -93,10 +93,17 @@ body.has-fu main{padding-bottom:260px}
 .flag{border:2px solid var(--black);border-radius:8px;padding:8px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:14px}
 .flag.bad{background:var(--black);color:var(--white)}
 .flag.ok{background:var(--green);color:var(--white);border-color:var(--green)}
+/* Notes to the scorer (0.41.0): the scoring iPad's banner, and the sender's button */
+.flag.msg{background:var(--white);color:var(--black);border:3px solid var(--green)}
+.flag.msg > span{flex:1 1 260px;min-width:0}
+.flag.msgbar{border-color:var(--grey);padding:4px 10px;gap:4px 10px}
+.msgpicks{flex-wrap:wrap;gap:6px}
+.msgplays{border:1px solid var(--grey);border-radius:8px;padding:6px 10px;margin:0;display:grid;gap:6px}
+.msgplays label{gap:8px;align-items:center}.msgplays input{width:20px;height:20px;flex:none}
 .flag .btn{color:var(--black)}
 label.fld{display:grid;gap:4px;font-size:14px}
 label.fld span{font-weight:600}
-input[type=text],input[type=email],input[type=password],input[type=number],input[type=date],input[type=time],select,textarea{border:1px solid var(--grey);background:var(--white);border-radius:4px;padding:7px 9px;min-height:38px;width:100%}
+input[type=text],input[type=search],input[type=email],input[type=password],input[type=number],input[type=date],input[type=time],select,textarea{border:1px solid var(--grey);background:var(--white);border-radius:4px;padding:7px 9px;min-height:38px;width:100%}
 table{border-collapse:collapse;width:100%}
 th,td{padding:5px 7px;text-align:right;border-bottom:1px solid var(--grey);white-space:nowrap}
 th:first-child,td:first-child,th.l,td.l{text-align:left}
@@ -947,7 +954,7 @@ td .face{width:24px;height:24px;margin:-5px 7px -4px 0}
    truth and the cloud is only a pipe, so scoring never waits on signal. Mirrors Mound Book's design and shares its Firebase project.
    Every number on every screen is computed by replaying the game's play list, so a correction anywhere fixes everything. */
 { const n = document.getElementById("nostart"); if(n) n.remove(); }   // the script is running: see #nostart
-const BS_VERSION = "0.40.0";
+const BS_VERSION = "0.41.0";
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const rid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -2413,6 +2420,12 @@ function draw(){
   pill.querySelector("span").textContent = ph === "live" ? Sync.label() : ph === "loading" ? "Connecting…" : ph === "signedout" ? "Not signed in" : ph === "waiting" ? "Waiting to be let in" : ph === "board" ? "Scoreboard only" : ph === "nosignal" ? "No signal" : ph === "error" ? "Sync problem" : "This device";
   const banners = [];
   if(!SAVE.ok) banners.push(`<div class="flag bad" role="alert">NOT SAVING: ${esc(SAVE.err)}</div>`);
+  { const fr = Fresh.banner(); if(fr) banners.push(fr); }   // a new version waiting (0.41.0)
+  // Notes to the scorer (0.41.0): the scoring iPad's banner on every page (the Scorer page puts it in its own top), and
+  // the button to send one on the pages that follow a game.
+  if(ui.tab !== "desk"){ const mf = msgFlag(); if(mf) banners.push(mf); }
+  if(["ann", "bc", "box", "plays", "shots"].includes(ui.tab)){ const mb = msgBar(cur()); if(mb) banners.push(mb); }
+  if(ui.tab !== "ann" && ui.tab !== "bc") StaffBoard.want(null);   // the gym clock is read only while those pages are up
   // A game on screen with no roster yet starts from the saved roster for that opponent, and the Scorer screen's book shows it.
   libSeed(); { const lg = ["desk", "ann", "bc"].includes(ui.tab) && cur(); if(lg){ libTie(lg); if(ui.tab === "desk" && (S.booth[lg.id] || {}).lib && deskFold(lg)) paFoldAll(); } }
   if(ui.tab === "bc"){ drawBroadcast(banners.join("")); renderFu(); return; }
@@ -2431,9 +2444,9 @@ function gameSub(g){ return [g.team === "girls" ? "Girls" : "Boys", fmtDate(g.da
 
 function viewDesk(){
   const g = cur(); if(!g) return needGame();
-  if(ui.simple && canScore()) return viewSimple(g);
+  if(ui.simple && canScore()) return msgFlag() + viewSimple(g);
   const R = replay(g), ha = homeAway(g), sd = sides(g), Q = g.quarters || 4, edit = canEdit(g), hk = tm => tm === ha.home ? "home" : "away";
-  let h = "";
+  let h = msgFlag();
   if(!canScore()) h += `<div class="flag">You're signed in as a viewer. <button class="btn sm" data-act="go" data-tab="box">Open the box score</button></div>`;
   else if(!canEdit(g) && !locked(g)) h += `<div class="flag bad"><span>Another device is scoring this game. Only one device scores at a time.${S.strand[g.id] ? ` <b>${S.strand[g.id].length} play(s) tapped here never reached the cloud</b> before it took over: taking over puts them back in.` : ""}</span><button class="btn sm" data-act="takeover">Take over scoring here</button></div>`;
   // The first game of a doubleheader is over: the next one tonight is one tap away (the book has about ten minutes).
@@ -2578,7 +2591,7 @@ function foulBar(g, R){
 function bug(g, R, o = {}){
   const sd = sides(g), per = o.per != null ? o.per : g.status === "final" ? "FINAL" : nowLabel(g, R), arrow = R.poss === sd.left ? "◀" : R.poss === sd.right ? "▶" : "";
   const half = tm => `<div class="half" style="${tvars(g, tm)}"><div class="t fit" data-min="11">${esc(o.name ? o.name(tm) : tmName(g, tm))}</div>${o.sub ? `<div class="st fit" data-min="10">${esc(o.sub(tm)) || "&nbsp;"}</div>` : ""}<div class="n">${R.sc[tm]}</div>${o.meta ? `<div class="meta">${o.meta(tm)}</div>` : ""}</div>`;
-  return `<div class="board${o.big ? " big" : ""}${o.quiet ? " quiet" : ""}">${half(sd.left)}${half(sd.right)}<div class="seam">${per ? `<span class="q">${esc(per)}</span>` : ""}${arrow ? `<span class="poss" title="Possession arrow">${arrow}</span>` : ""}</div></div>`;
+  return `<div class="board${o.big ? " big" : ""}${o.quiet ? " quiet" : ""}">${half(sd.left)}${half(sd.right)}<div class="seam">${per ? `<span class="q"${o.tick ? " data-tick" : ""}>${esc(per)}</span>` : ""}${arrow ? `<span class="poss" title="Possession arrow">${arrow}</span>` : ""}</div></div>`;
 }
 function board(g, R){ return bug(g, R) + `<div class="linesc">${lineScore(g, R)}</div>`; }
 // Points by quarter, the left-hand team on top. Each row starts with a block of that team's color.
@@ -3027,7 +3040,7 @@ function viewAnn(){
   // The compact board, pinned to the top: the score, fouls and timeouts stay on screen while the PA scrolls to the notes or
   // the last plays, and the headline and the table sit above the fold.
   const top = `<div class="bugcap"><span>${esc(usName(g))}${rec ? " (" + esc(rec) + ")" : ""} ${gameTitle(g)} · ${gameSub(g)}</span>${met ? `<span>${esc(met)}</span>` : ""}</div>
-      <div class="annbug">${bug(g, R, {meta, quiet:!!signalFlag(g), per:fin ? "FINAL" : g.status === "live" ? nowLabel(g, R) : "PREGAME"})}${foulBar(g, R)}</div>`;
+      <div class="annbug">${bug(g, R, {meta, quiet:!!signalFlag(g), per:fin ? "FINAL" : g.status === "live" ? StaffBoard.per(g, R) : "PREGAME", tick:!fin && g.status === "live"})}${foulBar(g, R)}</div>`;
   const lines = `<div class="linesc">${lineScore(g, R)}</div>`, head = top + lines;
   // Points and fouls only (Kevin): no shooting, rebound or turnover glance here; Jim's page has those.
   if(ui.annMode === "box") return h + `<div class="ann stack">${head}<div class="ann-cols"><div class="card">${boxTable(g, R, sd.left, false, true)}</div><div class="card">${boxTable(g, R, sd.right, false, true)}</div></div>${flowHere(g, R)}</div>`;
@@ -3254,7 +3267,7 @@ function drawBroadcast(pre){
   const meta = boardMeta(g, R);
   put("cap", `<div class="bugcap"><span>${esc(usName(g))}${rec ? " (" + esc(rec) + ")" : ""} ${gameTitle(g)} · ${gameSub(g)}</span>${met ? `<span>${esc(met)}</span>` : ""}</div>`);
   // Jim's scoreboard is the compact one and stays pinned at the top while he scrolls the spotting boards.
-  put("bug", bug(g, R, {meta, quiet:!!signalFlag(g), per:fin ? "FINAL" : g.status === "live" ? nowLabel(g, R) : "PREGAME"}) + foulBar(g, R));
+  put("bug", bug(g, R, {meta, quiet:!!signalFlag(g), per:fin ? "FINAL" : g.status === "live" ? StaffBoard.per(g, R) : "PREGAME", tick:!fin && g.status === "live"}) + foulBar(g, R));
   put("last", hl.length || (g.status === "live" && lastAt) ? `<div class="lastplay">${hl.map(x => `<div>${x}</div>`).join("")}${g.status === "live" && lastAt ? `<div class="small" style="font-weight:500">Last play ${agoWords(lastAt)}</div>` : ""}</div>` : "");
   put("ms", msPanel(g, R));
   const sd = sides(g);
@@ -8812,6 +8825,101 @@ function leaksPdf(team){
   y += 26; D.text(Lx, y, `Brier Stats ${BS_VERSION} · ${new Date().toLocaleDateString()} · Points a game. Transition counts only games with the board clock (${A.ck} of ${A.n}).`, {sz:7, g:.45, fit:RT - Lx});
   shareFile(`brier-stats-points-went-${team}-${pubToday()}.pdf`, new Blob([D.bytes()], {type:"application/pdf"}), title);
 }
+/* ---------- notes to the scorer (Kevin, 0.41.0) ----------
+   Anyone signed in, viewers too (the PA, Jim, a coach, someone let in to watch), can send the iPad scoring a game a short
+   note when something doesn't match: "Check the score: I have 34-31", "Wrong player on the last play". The book and clock
+   people at the table have no device, so whoever sits with them sends it. One document per note in hoopsMsgs: the game
+   (g), the words (t), who sent it (by, nm), when (at) and maybe a play (p, the play's id in the book). Nothing else.
+   The scoring iPad shows the oldest note it hasn't read in a banner at the top of every page: no sound, no pop-up, and the
+   Scorer page tightens up as it does for its other flags, so the buttons stay on screen. Got it marks it read (ok), and
+   the sender sees that. A game's notes go at the final (the iPad that scored it deletes them; any scorer's device deletes
+   a note over 12 hours old), and nobody sees one after that. A note sent with no signal waits on the sender's device until
+   there is (not past a reload). Until an Admin publishes rules that know hoopsMsgs the cloud refuses notes: the button
+   says so, and nothing else changes. */
+const MSG_PICKS = ["Check the score", "Wrong player on the last play", "Check team fouls", "Check timeouts", "Check the clock or period", "Missed a sub"];
+const MSG_MAX = 300, MSG_TTL = 12 * 3600e3;
+const Msgs = (() => {
+  const st = {list:{}, err:"", mine:{}, seen:new Set(), gone:new Set()};
+  const cloud = () => Sync.live() ? Sync.cloud() : null;
+  function heard(snap){
+    const next = {};
+    snap.docs.forEach(d => { const r = d.data() || {}; if(typeof r.g !== "string" || typeof r.t !== "string") return;
+      next[d.id] = {id:d.id, g:r.g, t:r.t.slice(0, MSG_MAX), by:String(r.by || ""), nm:String(r.nm || "").slice(0, 80), at:typeof r.at === "number" ? r.at : 0,
+        p:typeof r.p === "string" ? r.p : "", ok:typeof r.ok === "number" ? r.ok : 0}; });
+    st.list = next; st.err = ""; sweep(); softRender();
+  }
+  // Refused (the rules don't know hoopsMsgs yet) or cut off: notes are off on this device until sync starts again.
+  function refused(e){ st.err = String((e && e.code) || "error"); st.list = {}; softRender(); }
+  // The games whose notes this device shows: those it's scoring live, and the one on screen if it can score it and nobody
+  // else has (before tip-off every scorer's iPad has tonight's game open).
+  function games(){ const ids = new Set();
+    for(const g of Object.values(S.games)) if(g && !g.deleted && !g.practice && g.status === "live" && g.writer === S.dev && canEdit(g)) ids.add(g.id);
+    const c = cur(); if(c && !c.practice && c.status !== "final" && canEdit(c) && (!c.writer || c.writer === S.dev)) ids.add(c.id);
+    return ids; }
+  function open(){
+    if(PUB || OBS || !Sync.live() || !canScore()) return [];
+    const ids = games(), me = Sync.uid(), now = Date.now();
+    return Object.values(st.list).filter(m => ids.has(m.g) && !m.ok && !st.seen.has(m.id) && m.by !== me && now - m.at < MSG_TTL)
+      .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  }
+  // Got it: gone from this iPad at once, and marked read in the cloud for the sender (a note already deleted stays gone).
+  function read(id){ st.seen.add(id); const c = cloud(); if(c && st.list[id]) c.fb.setDoc(c.fb.doc(c.db, "hoopsMsgs", id), {ok:Date.now()}, {merge:true}).catch(() => {}); render(); }
+  function send(g, t, p){
+    const c = cloud(); if(!c || !g) return false;
+    const id = String(S.dev || "dev").replace(/[^\w-]/g, "").slice(0, 16) + "-" + rid(), at = Date.now();
+    const d = {g:g.id, t:String(t).slice(0, MSG_MAX), by:Sync.uid(), nm:Sync.me(), at};
+    if(p) d.p = String(p).slice(0, 40);
+    st.mine[id] = {g:g.id, at, s:"wait"}; softRender();
+    c.fb.setDoc(c.fb.doc(c.db, "hoopsMsgs", id), d).then(() => { st.mine[id].s = "sent"; softRender(); }, e => { st.mine[id].s = String((e && e.code) || "error"); softRender(); });
+    return true;
+  }
+  // A game's notes go once it's final (from the iPad that scored it, or an Admin's device) or deleted, and any note over
+  // 12 hours old goes from any scorer's device. Only scorers and up may delete someone else's note.
+  function sweep(){
+    const c = cloud(); if(!c || !canScore()) return; const now = Date.now();
+    Object.values(st.list).forEach(m => { if(st.gone.has(m.id)) return; const g = S.games[m.g];
+      const over = !!g && (g.deleted || (g.status === "final" && (g.writer === S.dev || !g.writer || canAdmin())));
+      if(!over && now - m.at < MSG_TTL) return;
+      st.gone.add(m.id); c.fb.deleteDoc(c.fb.doc(c.db, "hoopsMsgs", m.id)).catch(() => { st.gone.delete(m.id); }); });
+  }
+  // The sender's last note on a game from this device: wait (no answer from the cloud yet), sent, read, or the error.
+  function lastMine(gid){ const l = Object.entries(st.mine).filter(([, x]) => x.g === gid).sort((a, b) => b[1].at - a[1].at)[0]; if(!l) return null;
+    const m = st.list[l[0]]; return {s:m && m.ok ? "read" : l[1].s, at:l[1].at}; }
+  return {heard, refused, open, read, send, sweep, lastMine, err:() => st.err, get:id => st.list[id] || null};
+})();
+setInterval(() => { if(!PUB && !OBS && !document.hidden) Msgs.sweep(); }, 60000);
+// The scoring iPad's banner: the oldest note it hasn't read, who sent it and when, the play it's about (with a way to fix
+// it), and Got it.
+function msgFlag(){
+  const l = Msgs.open(); if(!l.length) return "";
+  const m = l[0], g = S.games[m.g], e = g && m.p ? g.ev.find(x => x && x.id === m.p && !x.v) : null, c = cur();
+  const which = g && (!c || c.id !== g.id || new Set(l.map(x => x.g)).size > 1) ? ` · ${g.team === "girls" ? "Girls" : "Boys"} ${g.ha === "Away" ? "at" : "vs"} ${g.opp}` : "";
+  return `<div class="flag msg no-print" role="status"><span><b>✉ ${esc(m.nm || "Someone signed in")}</b> <span class="small">(${esc(agoWords(m.at) || "just now")}${esc(which)})</span>: ${esc(m.t)}${e ? ` <span class="small">· About: ${playText(g, e)}</span>` : ""}</span>${e && g === c && canEdit(g) ? `<button class="btn sm" data-act="msgfix" data-id="${esc(m.id)}">Fix that play</button>` : ""}<button class="btn sm primary" data-act="msgok" data-id="${esc(m.id)}">Got it${l.length > 1 ? ` (${l.length - 1} more)` : ""}</button></div>`;
+}
+// The sender's side, on the pages that follow a game: the button, and how their last note did.
+function msgBar(g){
+  if(PUB || OBS || !Sync.live() || !g || g.practice || g.deleted || g.status === "final" || g.writer === S.dev) return "";
+  const l = Msgs.lastMine(g.id), e = Msgs.err(), rules = "an Admin publishes the new rules (Setup, Firestore rules)";
+  const when = l ? new Date(l.at).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}) : "";
+  const say = e.includes("permission") ? `Notes to the scorer are off until ${rules}.`
+    : !l ? "" : l.s === "read" ? `Your ${when} note: read by the scorer ✓` : l.s === "sent" ? `Your ${when} note: sent, not read yet` : l.s === "wait" ? "Your note: sending (it goes when there's signal)…"
+    : l.s.includes("permission") ? `Your note didn't go. It will once ${rules}.` : "Your note didn't go. Try again.";
+  return `<div class="flag msgbar no-print"><button class="btn sm" data-act="msgnew">✉ Tell the scorer</button>${say ? `<span class="small">${esc(say)}</span>` : ""}</div>`;
+}
+// The note: a quick pick, words, or both, and maybe one of the last few plays. The words box is a one-line field so the
+// card doesn't open with the keyboard over the picks (Enter sends).
+function msgSheet(g){
+  if(!g) return;
+  const plays = g.ev.filter(e => e && !e.v && !["IN", "OUT", "NOTE", "POSS", "TIP", "JUMP", "PER"].includes(e.t)).slice(-6).reverse();
+  openSheet({msg:{gid:g.id, pick:""}, html:() => `<h3>Tell the scorer</h3>
+    <p class="small" style="margin:0 0 8px">${esc(usName(g))} ${gameTitle(g)}. It shows as a banner on the iPad scoring this game. Fans never see it.</p>
+    <form id="msgform" class="stack">
+      <div class="row msgpicks" role="group" aria-label="What to check">${MSG_PICKS.map(p => `<button type="button" class="btn sm" data-act="msgpick" data-v="${esc(p)}" aria-pressed="false">${esc(p)}</button>`).join("")}</div>
+      <label class="fld"><span>Details (optional)</span><input type="search" name="t" maxlength="240" enterkeyhint="send" autocomplete="off" placeholder="I have 34-31 · It was #12, not #21"></label>
+      ${plays.length ? `<fieldset class="msgplays"><legend class="small">About one of these plays? (optional)</legend><label class="row small"><input type="radio" name="p" value="" checked> No play</label>${plays.map(e => `<label class="row small"><input type="radio" name="p" value="${esc(e.id)}"> <span>${playText(g, e)}</span></label>`).join("")}</fieldset>` : ""}
+      <div class="row"><button class="btn primary" type="submit">Send to the scorer</button><button class="btn" type="button" data-close>Cancel</button></div></form>`});
+}
+
 /* ---------- events ---------- */
 // Viewers only watch. What would change the table, notes, name notes, the PA's prep and script, Jim's notes or the saved
 // rosters is read-only on their screens, and a tap on it says why (the cloud refuses it anyway).
@@ -8878,6 +8986,17 @@ document.addEventListener("click", async ev => {
   const act = a.dataset.act, g = cur(), s = ui.sheet;
   switch(act){
     case "go": ui.tab = a.dataset.tab; saveUi(); render(); window.scrollTo(0, 0); break;
+    case "msgnew": msgSheet(g); break;
+    case "freshgo": Fresh.go(); break;
+    case "msgok": Msgs.read(a.dataset.id); break;
+    case "msgfix": { const m = Msgs.get(a.dataset.id), gg = m && S.games[m.g], e = gg && m.p ? gg.ev.find(x => x && x.id === m.p && !x.v) : null;
+      Msgs.read(a.dataset.id); if(gg && gg === g && e && canEdit(gg)) fixSheet(gg, e); break; }
+    // A quick pick toggles in place (no redraw, so the words typed below stay); "Wrong player on the last play" ticks the
+    // last play.
+    case "msgpick": { const m = s && s.msg; if(!m) break; m.pick = m.pick === a.dataset.v ? "" : a.dataset.v;
+      document.querySelectorAll('#msgform [data-act="msgpick"]').forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === m.pick)));
+      if(m.pick === MSG_PICKS[1]){ const r = document.querySelector('#msgform input[name="p"]:not([value=""])'); if(r) r.checked = true; }
+      break; }
     case "perask-yes": { const q = g ? perAskDue(g) : 0; $("#perask").hidden = true; if(q && replay(g).q === q) endPeriod(); else renderPerAsk(); break; }
     case "perask-no": { if(g) ui.perNo = {gid:g.id, q:replay(g).q, at:Date.now()}; renderPerAsk(); break; }
     // The script opens at the line that's up next (at the top while that's the first line: Prep, then the welcome).
@@ -9480,6 +9599,11 @@ document.addEventListener("input", ev => { const f = ev.target && ev.target.form
 document.addEventListener("submit", ev => {
   ev.preventDefault();
   const f = ev.target, s = ui.sheet;
+  if(f.id === "msgform" && s && s.msg){ const d = new FormData(f), g = S.games[s.msg.gid], det = String(d.get("t") || "").trim().slice(0, 240);
+    const t = [s.msg.pick, det].filter(Boolean).join(": ");
+    if(!t){ toast("Pick what to check, or type a note."); return; }
+    if(!g || !Msgs.send(g, t, String(d.get("p") || ""))){ toast("Sign in with live sync on to send the scorer a note."); return; }
+    closeSheet(); toast("Sent to the scorer's iPad."); return; }
   if(f.id === "drvform"){ Drive.saveTest(String(new FormData(f).get("url") || "").trim()); return; }
   if(f.id === "rvform" && s && s.rv){ const g = S.games[s.rv.gid]; if(g && canEdit(g)) reconSave(g, f, (ev.submitter && ev.submitter.value) || "match"); return; }
   if(f.id === "gcform" && s && s.gc){ const v = parseClock(new FormData(f).get("clk"));
@@ -10114,6 +10238,101 @@ function boardOver(g, R, sn, v){
   const sc = {us:n(v.home, R.sc.us), them:n(v.vis, R.sc.them)};
   return {sc, tf:sn.tf, bonus:sn.bonus, per:R.brk && !v.run ? null : `${perLabel(g, v.q || R.q)} ${clockText(v.s)}`, tag:"board"};
 }
+
+/* ---------- the gym clock on the PA and broadcast pages (Kevin, 0.41.0) ----------
+   Kevin and Jim saw only the period there: the gym board's clock reached the scoring iPad, the fan page and the stream's
+   bug, not these two pages. Now they read the board too (hoopsPublic/_board, through the fan page's reader) while a home
+   or neutral game is live and one of them is up, and count the clock down here between the relay's writes. The board's
+   clock shows only while its word is fresh (boardFeed) and its period is the book's or one off (a horn the book hasn't
+   heard yet); otherwise the label is the book's as before (Q3, HALFTIME). */
+const StaffBoard = (() => {
+  const st = {feed:null, db:null, key:"", last:null};
+  function want(g){
+    const c = Sync.cloud(), on = !PUB && !OBS && !!c && !!g && !g.practice && !g.deleted && g.status === "live" && g.ha !== "Away";
+    if(st.feed && (!c || c.db !== st.db)){ st.feed.want(false); st.feed = null; st.db = null; }
+    if(on && !st.feed){ st.feed = boardFeed(c.fb, c.db, softRender); st.db = c.db; }
+    if(st.feed) st.feed.want(on, 0);
+    if(!on) st.last = null;
+  }
+  // At a break in the book (HALFTIME, END Q1: q is already the next period) a stopped board says nothing new, and a
+  // running one is either the break's countdown (the board still on the last period, or more time than a period holds:
+  // HALFTIME 9:43) or the next period under way before the scorer's first tap of it (Q3 7:52). Kevin, Dec 4: the half
+  // must read HALFTIME, never 3Q.
+  function label(g, q, brk, v){
+    if(!v || !v.fresh || v.s == null) return null;
+    if(brk){ if(!v.run) return null;
+      return (v.q || q) === q && v.s <= periodLen(g, q) + .5 ? `${perLabel(g, q)} ${clockText(v.s)}` : `${nowLabel(g, {brk:true, q})} ${clockText(v.s)}`; }
+    if(v.q && Math.abs(v.q - q) > 1) return null;
+    return `${perLabel(g, v.q || q)} ${clockText(v.s)}`;
+  }
+  // The period, with the board's clock when it has one, for a live game on these two pages.
+  function per(g, R){
+    want(g);
+    const v = st.feed && st.feed.on() ? st.feed.view() : null;
+    st.last = {gid:g.id, q:R.q, brk:!!R.brk};
+    return label(g, R.q, R.brk, v) || nowLabel(g, R);
+  }
+  // Four times a second the clock ticks in place; the board starting or stopping, a new period or a lost feed redraws.
+  setInterval(() => {
+    if(!st.feed || !st.feed.on() || document.hidden) return;
+    const v = st.feed.view(), k = v ? [v.fresh, v.q, v.run].join() : "";
+    if(k !== st.key){ st.key = k; softRender(); return; }
+    const g = st.last && S.games[st.last.gid], t = g && label(g, st.last.q, st.last.brk, v);
+    if(t) document.querySelectorAll("#view [data-tick]").forEach(el => { if(el.textContent !== t) el.textContent = t; });
+  }, 250);
+  return {want, per};
+})();
+
+/* ---------- a new version reaches a device that never reloads (0.41.0) ----------
+   The app is kept on each device so it opens in a gym with no signal, so a new version arrives only with a page load and
+   runs from the load after that. An iPad that keeps Brier Stats open and only puts it away never loads it again: on Dec 4
+   2026 both games were scored on copies too old to tell VOTC Live about plays, so lock screens froze. Now the app asks for
+   a new version whenever it comes back on screen and every 30 minutes while it's up, and once one has taken over it
+   reloads itself at the first safe moment: no sheet open, nothing being typed, every change sent, and no game under way
+   (live and not over). During a game a banner offers it instead, and it happens by itself after the final.
+   The Mac and iPad apps serve their own copy from the device (no service worker): those update with a new app. */
+const Fresh = (() => {
+  const sw = "serviceWorker" in navigator && location.protocol === "https:" ? navigator.serviceWorker : null;
+  const st = {reg:null, had:false, ready:false, asked:0, going:false};
+  const underway = () => Object.values(S.games).some(g => !g.practice && !g.deleted && g.status === "live" && !openGame(g) && Date.now() - lastAtOf(g) < 4 * 3600e3);
+  const lastGo = () => { try{ return +sessionStorage.getItem("bsFresh") || 0; }catch(e){ return 0; } };
+  function blocker(){
+    if(ui.sheet) return "sheet";
+    const a = document.activeElement; if(a && a !== document.body && a.matches("textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit])")) return "typing";
+    if(!Sync.idle()) return "sending";
+    return underway() ? "game" : "";
+  }
+  function go(){
+    if(st.going) return; st.going = true;
+    try{ flushTyping(); save(); }catch(e){}
+    try{ sessionStorage.setItem("bsFresh", String(Date.now())); }catch(e){}
+    setTimeout(() => location.reload(), 300);
+  }
+  // By itself only once a minute at most, so a copy that keeps getting replaced can't keep reloading.
+  function maybe(){ if(st.ready && !st.going && !blocker() && Date.now() - lastGo() > 60000) go(); }
+  function check(force){
+    if(!st.reg || document.hidden || navigator.onLine === false || (!force && Date.now() - st.asked < 60000)) return;
+    st.asked = Date.now(); st.reg.update().catch(() => {});
+  }
+  function boot(){
+    if(!sw) return;
+    st.had = !!sw.controller;
+    sw.addEventListener("controllerchange", () => {
+      if(!st.had){ st.had = true; return; }   // the first copy this browser keeps is this same version
+      st.ready = true; render(); maybe();
+    });
+    sw.register("sw.js").then(r => { st.reg = r; st.asked = Date.now(); }).catch(() => {});
+    document.addEventListener("visibilitychange", () => { if(!document.hidden){ check(false); maybe(); } });
+    window.addEventListener("online", () => check(true));
+    setInterval(() => { maybe(); if(Date.now() - st.asked > 30 * 60000) check(true); }, 10000);
+  }
+  function banner(){
+    if(!st.ready || st.going) return "";
+    const why = blocker();
+    return `<div class="flag msg" role="status"><span><b>Brier Stats has an update.</b> ${why === "game" ? "It switches over by itself after the final, or tap Update now at a timeout or the half: it takes a second and nothing is lost." : "It switches over by itself in a moment."}</span><button class="btn sm primary" data-act="freshgo">Update now</button></div>`;
+  }
+  return {boot, banner, go};
+})();
 
 /* ---------- public page (?live, or /hoops/live/) ----------
    For fans following along with the broadcast: no sign-in, nothing to tap but games and teams. It reads only what the
@@ -10835,7 +11054,7 @@ const Votc = (() => {
    open to scorers and up, so a fill-in PA needs Scorer.
    fb.js loads only when sync starts. */
 const FB = {"apiKey":"AIzaSyCyN6S8LZaMUMNvdzin07xP-TUe_585HBc","authDomain":"moundbook-ghs.firebaseapp.com","projectId":"moundbook-ghs","storageBucket":"moundbook-ghs.firebasestorage.app","messagingSenderId":"617364475301","appId":"1:617364475301:web:04b8df85a146057a6c2c4c"};
-const RULES = "rules_version = '2';\n// Mound Book live sync. Only people Coach lets in can read or write anything.\n// The owner email below is filled in by Mound Book when it shows you these rules.\nservice cloud.firestore {\n  match /databases/{db}/documents {\n    function signedIn() { return request.auth != null; }\n    function member() { return signedIn() && exists(/databases/$(db)/documents/members/$(request.auth.uid)); }\n    function role() { return get(/databases/$(db)/documents/members/$(request.auth.uid)).data.role; }\n    // Coach (the owner) and the Admins Coach names run Mound Book. Coach's own entry is the one nobody can change or remove.\n    function owner() { return member() && role() in ['owner', 'admin']; }\n    function isTheOwner(uid) { return get(/databases/$(db)/documents/config/owner).data.uid == uid; }\n    function ownerEmail() { return request.auth.token.email != null && request.auth.token.email.lower() == 'kevcriswell@gmail.com'; }\n    // A \"let me in\" request (Mound Book's and Brier Stats'): the email on it is the one the asker signed in with, so nobody\n    // asks under someone else's; the name is no longer than a name; \"at\" is a time.\n    function askOk(d) { return request.auth.token.email != null && d.get('email', '') is string\n        && d.get('email', '').lower() == request.auth.token.email.lower()\n        && d.get('name', '') is string && d.get('name', '').size() <= 200 && d.get('at', 0) is number; }\n\n    // Claiming the program: only the owner email, only once, and only together with the owner's member record.\n    match /config/owner {\n      allow read: if member();\n      allow create: if signedIn() && ownerEmail()\n        && request.resource.data.uid == request.auth.uid\n        && getAfter(/databases/$(db)/documents/members/$(request.auth.uid)).data.role == 'owner';\n      allow update, delete: if false;\n    }\n    // Pitch-count rules and pitch types: everyone reads, Coach or an Admin sets them.\n    match /config/{name} {\n      allow read: if member();\n      allow write: if owner() && name != 'owner';\n    }\n    match /members/{uid} {\n      allow read: if signedIn() && (request.auth.uid == uid || member());\n      allow create: if (owner() && request.resource.data.role in ['coach', 'admin'])\n        || (signedIn() && uid == request.auth.uid && ownerEmail()\n            && request.resource.data.role == 'owner'\n            && !exists(/databases/$(db)/documents/config/owner)\n            && existsAfter(/databases/$(db)/documents/config/owner));\n      allow update: if owner() && !isTheOwner(uid) && request.resource.data.role in ['coach', 'admin'];\n      allow delete: if owner() && !isTheOwner(uid);\n    }\n    // \"Let me in\" requests from a new phone. Coach or an Admin lets them in inside Mound Book.\n    match /requests/{uid} {\n      allow read: if signedIn() && (uid == request.auth.uid || owner());\n      allow create, update: if signedIn() && uid == request.auth.uid\n        && request.resource.data.keys().hasOnly(['email', 'name', 'at']) && askOk(request.resource.data);\n      allow delete: if owner() || (signedIn() && uid == request.auth.uid);\n    }\n    // Which devices are running which version, so Coach can see the iPad is up to date.\n    match /devices/{dev} {\n      allow read: if member();\n      allow create, update: if member() && request.resource.data.uid == request.auth.uid;\n      allow delete: if owner();\n    }\n    // One document per game. Our hitters' names never come here, only lineup slot and bats.\n    // A copy can't go backwards: rev never decreases. A game moves to another device only when Coach or an Admin\n    // moves it, or a signed-in coach taps Take over (that copy names them in takeover).\n    match /games/{gid} {\n      allow read: if member();\n      // Only Coach or an Admin deletes a game for everyone, or brings a deleted one back.\n      allow create: if member() && request.resource.data.id == gid\n        && (request.resource.data.deleted == false || owner());\n      allow update: if member()\n        && request.resource.data.rev >= resource.data.rev\n        && (request.resource.data.deleted == false || owner())\n        && (resource.data.deleted == false || owner())\n        && (request.resource.data.writerDev == resource.data.writerDev || owner() || request.resource.data.takeover == request.auth.uid);\n      allow delete: if owner();\n    }\n    // Opposing pitchers. A merged-away kid stays as a tombstone naming the record he joined (mergedInto).\n    match /pitchers/{pid} {\n      allow read: if member();\n      allow create, update: if member() && request.resource.data.id == pid;\n      allow delete: if owner();\n    }\n    // Their catcher and defense, one document per opposing team. Any coach Coach let in can change it.\n    match /teams/{tk} {\n      allow read: if member();\n      allow create, update: if member() && request.resource.data.key == tk && request.resource.data.by == request.auth.uid;\n      allow delete: if owner();\n    }\n\n    // ---------- Brier Stats (basketball) ----------\n    // Its own people list: being let into Brier Stats does not let anyone into Mound Book, and the other way round.\n    // Four groups, as levels: Admin 4 (Coach and Mound Book's Admins are Admins here too), Coach 3 (everything but the back\n    // end: rosters, schedule, opponents, settings, letting people in), Scorer 2 (scores games), Viewer 1 (watches).\n    // Coaches and Admins are kept as scorers with a tier, so whatever only checks for a scorer (an older copy of the app,\n    // the Drive backup script) still lets them score. Each rule works the level out once (four document reads at most).\n    // The scoreboard relay's sign-in is a scorer with the tier \"board\": level 0, so it reads and writes nothing here but\n    // the two scoreboard documents (see hoopsPublic).\n    function hoopsLevel() {\n      let me = /databases/$(db)/documents/hoopsMembers/$(request.auth.uid);\n      let rec = exists(me) ? get(me).data : {};\n      return owner() ? 4 : rec.get('role', '') == 'viewer' ? 1 : rec.get('role', '') != 'scorer' ? 0\n        : rec.get('tier', '') == 'admin' ? 4 : rec.get('tier', '') == 'coach' ? 3 : rec.get('tier', '') == 'board' ? 0 : 2;\n    }\n    function hoopsIn() { return signedIn() && hoopsLevel() >= 1; }\n    function hoopsScorer() { return signedIn() && hoopsLevel() >= 2; }\n    function hoopsCoach() { return signedIn() && hoopsLevel() >= 3; }\n    function hoopsAdmin() { return signedIn() && hoopsLevel() >= 4; }\n    // A person's entry: a scorer (maybe with the Coach, Admin or scoreboard-only tier) or a viewer. Admins give and take\n    // away anything; a Coach anything but Admin. Each person reads their own entry; the whole list is for Coaches and Admins.\n    function hoopsEntry(d) { return d.role in ['scorer', 'viewer'] && d.get('tier', '') in ['', 'coach', 'admin', 'board']\n        && (d.role == 'scorer' || d.get('tier', '') == ''); }\n    function hoopsMayGive(lvl, d) { return lvl >= 4 || (lvl == 3 && d.get('tier', '') != 'admin'); }\n    match /hoopsMembers/{uid} {\n      allow read: if signedIn() && (request.auth.uid == uid || hoopsCoach());\n      allow create: if signedIn() && hoopsEntry(request.resource.data)\n        && (hoopsMayGive(hoopsLevel(), request.resource.data) || hoopsInvited(uid, request.resource.data));\n      allow update: if signedIn() && hoopsEntry(request.resource.data) && hoopsMayChange(hoopsLevel(), resource.data, request.resource.data);\n      allow delete: if signedIn() && hoopsMayGive(hoopsLevel(), resource.data);\n    }\n    function hoopsMayChange(lvl, was, now) { return hoopsMayGive(lvl, was) && hoopsMayGive(lvl, now); }\n    // Invites (0.23.0): a Coach or an Admin invites someone by email at a level they could give. The invite's id is a long\n    // random code that only goes out in the link. Whoever signs in with that email and has the code makes their own entry\n    // at exactly the invited level, within 14 days; then the invite goes. Nobody lists invites but Coaches and Admins.\n    function myEmail() { return request.auth.token.email != null ? request.auth.token.email.lower() : '-'; }\n    function hoopsInviteOk(d) { return d.keys().hasOnly(['email', 'name', 'role', 'tier', 'by', 'at']) && hoopsEntry(d) && d.get('tier', '') != 'board'\n        && d.email is string && d.email.size() > 3 && d.email.size() <= 120 && d.email == d.email.lower() && d.name is string && d.name.size() <= 80\n        && d.by == request.auth.uid && d.at is number && d.at <= request.time.toMillis() + 86400000; }\n    function hoopsInvited(uid, d) {\n      let inv = /databases/$(db)/documents/hoopsInvites/$(d.get('inv', '-'));\n      let i = exists(inv) ? get(inv).data : {};\n      return request.auth.uid == uid && i.get('email', '') == myEmail() && d.get('email', '') == myEmail()\n        && i.get('role', '') == d.role && i.get('tier', '') == d.get('tier', '') && request.time.toMillis() - i.get('at', 0) < 1209600000;\n    }\n    match /hoopsInvites/{code} {\n      allow get: if signedIn() && (hoopsCoach() || resource.data.email == myEmail());\n      allow list: if hoopsCoach();\n      allow create: if hoopsCoach() && code.size() >= 20 && hoopsInviteOk(request.resource.data) && hoopsMayGive(hoopsLevel(), request.resource.data);\n      allow delete: if signedIn() && ((hoopsCoach() && hoopsMayGive(hoopsLevel(), resource.data)) || resource.data.email == myEmail());\n    }\n    match /hoopsRequests/{uid} {\n      allow read: if signedIn() && (uid == request.auth.uid || hoopsCoach());\n      allow create, update: if signedIn() && uid == request.auth.uid\n        && request.resource.data.keys().hasOnly(['email', 'name', 'at']) && askOk(request.resource.data);\n      allow delete: if signedIn() && (uid == request.auth.uid || hoopsCoach());\n    }\n    // Rosters, opponents and settings: Coaches and Admins. The back-end settings (the Google Drive backup link, the fan\n    // page switch and how often it updates) only an Admin changes: a Coach's save has to carry them as they were.\n    function hoopsAdminSet(d) { let s = d.get('settings', {}); return [s.get('drive', ''), s.get('pub', true), s.get('pubSec', 30)]; }\n    function hoopsBookWrite(lvl, was) { return lvl >= 4 || (lvl == 3 && hoopsAdminSet(request.resource.data) == was); }\n    match /hoopsBook/{name} {\n      allow read: if hoopsIn();\n      allow create: if signedIn() && hoopsBookWrite(hoopsLevel(), ['', true, 30]);\n      allow update: if signedIn() && hoopsBookWrite(hoopsLevel(), hoopsAdminSet(resource.data));\n      allow delete: if hoopsAdmin();\n    }\n    // One document per game, the whole play-by-play inside. A copy can't go backwards (rev never decreases), and a game\n    // moves to another device only when an Admin moves it or a scorer taps Take over (that copy names them in takeover).\n    // Only an Admin deletes a game or brings one back.\n    match /hoopsGames/{gid} {\n      allow read: if hoopsIn();\n      allow create: if signedIn() && hoopsGameNew(hoopsLevel(), gid);\n      allow update: if signedIn() && hoopsGameEdit(hoopsLevel());\n      allow delete: if hoopsAdmin();\n    }\n    function hoopsGameNew(lvl, gid) { return lvl >= 2 && request.resource.data.id == gid\n        && (request.resource.data.deleted == false || lvl >= 4); }\n    function hoopsGameEdit(lvl) { return lvl >= 2\n        && request.resource.data.rev >= resource.data.rev\n        && ((request.resource.data.deleted == false && resource.data.deleted == false) || lvl >= 4)\n        && (resource.data.writer == null || request.resource.data.writer == resource.data.writer\n            || lvl >= 4 || request.resource.data.takeover == request.auth.uid); }\n    // The table (subs waiting to check in), booth notes, name notes, the opponent library and the PA's game-night script\n    // and prep: scorers and up write them, viewers read them.\n    match /hoopsBooth/{doc} {\n      allow read: if hoopsIn();\n      allow write: if hoopsScorer();\n    }\n    // The public page: a small copy of each game (score, box score, recent plays) and the season list. Anyone can read it\n    // with no sign-in; only scorers write it. Nothing private goes here: no notes, no table, no name notes.\n    // With the fan page turned off (the season list's off switch) the game copies and the season stats are read only by\n    // people let in. The season list (it carries the switch), the scoreboard's two documents and the stream's score bug stay\n    // open. The scoreboard relay's sign-in writes the scoreboard's two documents and nothing else.\n    function hoopsPubOn() { let s = /databases/$(db)/documents/hoopsPublic/_season;\n      return !exists(s) || get(s).data.get('off', false) != true; }\n    function hoopsBoard() { let me = /databases/$(db)/documents/hoopsMembers/$(request.auth.uid);\n      return exists(me) && get(me).data.get('role', '') == 'scorer' && get(me).data.get('tier', '') == 'board'; }\n    match /hoopsPublic/{doc} {\n      allow get: if doc in ['_season', '_board', '_boardHb', '_bug'] || hoopsPubOn() || hoopsIn();\n      allow list: if hoopsIn();\n      allow create, update: if signedIn() && (doc in ['_board', '_boardHb'] ? (hoopsBoard() || hoopsLevel() >= 4)\n        : doc in ['_faces', '_logos'] ? hoopsLevel() >= 3 : hoopsPublicWrite(hoopsLevel(), doc));\n      allow delete: if signedIn() && (doc == '_season' ? hoopsLevel() >= 4\n        : doc in ['_board', '_boardHb'] ? hoopsLevel() >= 4\n        : doc in ['_faces', '_logos'] ? hoopsLevel() >= 3 : hoopsLevel() >= 2);\n    }\n    // A game's copy comes only from the device scoring it, so copies queued on a device that lost the game are refused.\n    // The season list's off switch (the fan page turned off) is an Admin's: anyone else's write leaves it as it was.\n    function hoopsPublicWrite(lvl, doc) { return lvl >= 2 && (doc == '_season'\n        ? lvl >= 4 || request.resource.data.get('off', false) == (resource == null ? false : resource.data.get('off', false))\n        : !exists(/databases/$(db)/documents/hoopsGames/$(doc))\n          || request.resource.data.w == get(/databases/$(db)/documents/hoopsGames/$(doc)).data.writer); }\n  }\n}\n";
+const RULES = "rules_version = '2';\n// Mound Book live sync. Only people Coach lets in can read or write anything.\n// The owner email below is filled in by Mound Book when it shows you these rules.\nservice cloud.firestore {\n  match /databases/{db}/documents {\n    function signedIn() { return request.auth != null; }\n    function member() { return signedIn() && exists(/databases/$(db)/documents/members/$(request.auth.uid)); }\n    function role() { return get(/databases/$(db)/documents/members/$(request.auth.uid)).data.role; }\n    // Coach (the owner) and the Admins Coach names run Mound Book. Coach's own entry is the one nobody can change or remove.\n    function owner() { return member() && role() in ['owner', 'admin']; }\n    function isTheOwner(uid) { return get(/databases/$(db)/documents/config/owner).data.uid == uid; }\n    function ownerEmail() { return request.auth.token.email != null && request.auth.token.email.lower() == 'kevcriswell@gmail.com'; }\n    // A \"let me in\" request (Mound Book's and Brier Stats'): the email on it is the one the asker signed in with, so nobody\n    // asks under someone else's; the name is no longer than a name; \"at\" is a time.\n    function askOk(d) { return request.auth.token.email != null && d.get('email', '') is string\n        && d.get('email', '').lower() == request.auth.token.email.lower()\n        && d.get('name', '') is string && d.get('name', '').size() <= 200 && d.get('at', 0) is number; }\n\n    // Claiming the program: only the owner email, only once, and only together with the owner's member record.\n    match /config/owner {\n      allow read: if member();\n      allow create: if signedIn() && ownerEmail()\n        && request.resource.data.uid == request.auth.uid\n        && getAfter(/databases/$(db)/documents/members/$(request.auth.uid)).data.role == 'owner';\n      allow update, delete: if false;\n    }\n    // Pitch-count rules and pitch types: everyone reads, Coach or an Admin sets them.\n    match /config/{name} {\n      allow read: if member();\n      allow write: if owner() && name != 'owner';\n    }\n    match /members/{uid} {\n      allow read: if signedIn() && (request.auth.uid == uid || member());\n      allow create: if (owner() && request.resource.data.role in ['coach', 'admin'])\n        || (signedIn() && uid == request.auth.uid && ownerEmail()\n            && request.resource.data.role == 'owner'\n            && !exists(/databases/$(db)/documents/config/owner)\n            && existsAfter(/databases/$(db)/documents/config/owner));\n      allow update: if owner() && !isTheOwner(uid) && request.resource.data.role in ['coach', 'admin'];\n      allow delete: if owner() && !isTheOwner(uid);\n    }\n    // \"Let me in\" requests from a new phone. Coach or an Admin lets them in inside Mound Book.\n    match /requests/{uid} {\n      allow read: if signedIn() && (uid == request.auth.uid || owner());\n      allow create, update: if signedIn() && uid == request.auth.uid\n        && request.resource.data.keys().hasOnly(['email', 'name', 'at']) && askOk(request.resource.data);\n      allow delete: if owner() || (signedIn() && uid == request.auth.uid);\n    }\n    // Which devices are running which version, so Coach can see the iPad is up to date.\n    match /devices/{dev} {\n      allow read: if member();\n      allow create, update: if member() && request.resource.data.uid == request.auth.uid;\n      allow delete: if owner();\n    }\n    // One document per game. Our hitters' names never come here, only lineup slot and bats.\n    // A copy can't go backwards: rev never decreases. A game moves to another device only when Coach or an Admin\n    // moves it, or a signed-in coach taps Take over (that copy names them in takeover).\n    match /games/{gid} {\n      allow read: if member();\n      // Only Coach or an Admin deletes a game for everyone, or brings a deleted one back.\n      allow create: if member() && request.resource.data.id == gid\n        && (request.resource.data.deleted == false || owner());\n      allow update: if member()\n        && request.resource.data.rev >= resource.data.rev\n        && (request.resource.data.deleted == false || owner())\n        && (resource.data.deleted == false || owner())\n        && (request.resource.data.writerDev == resource.data.writerDev || owner() || request.resource.data.takeover == request.auth.uid);\n      allow delete: if owner();\n    }\n    // Opposing pitchers. A merged-away kid stays as a tombstone naming the record he joined (mergedInto).\n    match /pitchers/{pid} {\n      allow read: if member();\n      allow create, update: if member() && request.resource.data.id == pid;\n      allow delete: if owner();\n    }\n    // Their catcher and defense, one document per opposing team. Any coach Coach let in can change it.\n    match /teams/{tk} {\n      allow read: if member();\n      allow create, update: if member() && request.resource.data.key == tk && request.resource.data.by == request.auth.uid;\n      allow delete: if owner();\n    }\n\n    // ---------- Brier Stats (basketball) ----------\n    // Its own people list: being let into Brier Stats does not let anyone into Mound Book, and the other way round.\n    // Four groups, as levels: Admin 4 (Coach and Mound Book's Admins are Admins here too), Coach 3 (everything but the back\n    // end: rosters, schedule, opponents, settings, letting people in), Scorer 2 (scores games), Viewer 1 (watches).\n    // Coaches and Admins are kept as scorers with a tier, so whatever only checks for a scorer (an older copy of the app,\n    // the Drive backup script) still lets them score. Each rule works the level out once (four document reads at most).\n    // The scoreboard relay's sign-in is a scorer with the tier \"board\": level 0, so it reads and writes nothing here but\n    // the two scoreboard documents (see hoopsPublic).\n    function hoopsLevel() {\n      let me = /databases/$(db)/documents/hoopsMembers/$(request.auth.uid);\n      let rec = exists(me) ? get(me).data : {};\n      return owner() ? 4 : rec.get('role', '') == 'viewer' ? 1 : rec.get('role', '') != 'scorer' ? 0\n        : rec.get('tier', '') == 'admin' ? 4 : rec.get('tier', '') == 'coach' ? 3 : rec.get('tier', '') == 'board' ? 0 : 2;\n    }\n    function hoopsIn() { return signedIn() && hoopsLevel() >= 1; }\n    function hoopsScorer() { return signedIn() && hoopsLevel() >= 2; }\n    function hoopsCoach() { return signedIn() && hoopsLevel() >= 3; }\n    function hoopsAdmin() { return signedIn() && hoopsLevel() >= 4; }\n    // A person's entry: a scorer (maybe with the Coach, Admin or scoreboard-only tier) or a viewer. Admins give and take\n    // away anything; a Coach anything but Admin. Each person reads their own entry; the whole list is for Coaches and Admins.\n    function hoopsEntry(d) { return d.role in ['scorer', 'viewer'] && d.get('tier', '') in ['', 'coach', 'admin', 'board']\n        && (d.role == 'scorer' || d.get('tier', '') == ''); }\n    function hoopsMayGive(lvl, d) { return lvl >= 4 || (lvl == 3 && d.get('tier', '') != 'admin'); }\n    match /hoopsMembers/{uid} {\n      allow read: if signedIn() && (request.auth.uid == uid || hoopsCoach());\n      allow create: if signedIn() && hoopsEntry(request.resource.data)\n        && (hoopsMayGive(hoopsLevel(), request.resource.data) || hoopsInvited(uid, request.resource.data));\n      allow update: if signedIn() && hoopsEntry(request.resource.data) && hoopsMayChange(hoopsLevel(), resource.data, request.resource.data);\n      allow delete: if signedIn() && hoopsMayGive(hoopsLevel(), resource.data);\n    }\n    function hoopsMayChange(lvl, was, now) { return hoopsMayGive(lvl, was) && hoopsMayGive(lvl, now); }\n    // Invites (0.23.0): a Coach or an Admin invites someone by email at a level they could give. The invite's id is a long\n    // random code that only goes out in the link. Whoever signs in with that email and has the code makes their own entry\n    // at exactly the invited level, within 14 days; then the invite goes. Nobody lists invites but Coaches and Admins.\n    function myEmail() { return request.auth.token.email != null ? request.auth.token.email.lower() : '-'; }\n    function hoopsInviteOk(d) { return d.keys().hasOnly(['email', 'name', 'role', 'tier', 'by', 'at']) && hoopsEntry(d) && d.get('tier', '') != 'board'\n        && d.email is string && d.email.size() > 3 && d.email.size() <= 120 && d.email == d.email.lower() && d.name is string && d.name.size() <= 80\n        && d.by == request.auth.uid && d.at is number && d.at <= request.time.toMillis() + 86400000; }\n    function hoopsInvited(uid, d) {\n      let inv = /databases/$(db)/documents/hoopsInvites/$(d.get('inv', '-'));\n      let i = exists(inv) ? get(inv).data : {};\n      return request.auth.uid == uid && i.get('email', '') == myEmail() && d.get('email', '') == myEmail()\n        && i.get('role', '') == d.role && i.get('tier', '') == d.get('tier', '') && request.time.toMillis() - i.get('at', 0) < 1209600000;\n    }\n    match /hoopsInvites/{code} {\n      allow get: if signedIn() && (hoopsCoach() || resource.data.email == myEmail());\n      allow list: if hoopsCoach();\n      allow create: if hoopsCoach() && code.size() >= 20 && hoopsInviteOk(request.resource.data) && hoopsMayGive(hoopsLevel(), request.resource.data);\n      allow delete: if signedIn() && ((hoopsCoach() && hoopsMayGive(hoopsLevel(), resource.data)) || resource.data.email == myEmail());\n    }\n    match /hoopsRequests/{uid} {\n      allow read: if signedIn() && (uid == request.auth.uid || hoopsCoach());\n      allow create, update: if signedIn() && uid == request.auth.uid\n        && request.resource.data.keys().hasOnly(['email', 'name', 'at']) && askOk(request.resource.data);\n      allow delete: if signedIn() && (uid == request.auth.uid || hoopsCoach());\n    }\n    // Rosters, opponents and settings: Coaches and Admins. The back-end settings (the Google Drive backup link, the fan\n    // page switch and how often it updates) only an Admin changes: a Coach's save has to carry them as they were.\n    function hoopsAdminSet(d) { let s = d.get('settings', {}); return [s.get('drive', ''), s.get('pub', true), s.get('pubSec', 30)]; }\n    function hoopsBookWrite(lvl, was) { return lvl >= 4 || (lvl == 3 && hoopsAdminSet(request.resource.data) == was); }\n    match /hoopsBook/{name} {\n      allow read: if hoopsIn();\n      allow create: if signedIn() && hoopsBookWrite(hoopsLevel(), ['', true, 30]);\n      allow update: if signedIn() && hoopsBookWrite(hoopsLevel(), hoopsAdminSet(resource.data));\n      allow delete: if hoopsAdmin();\n    }\n    // One document per game, the whole play-by-play inside. A copy can't go backwards (rev never decreases), and a game\n    // moves to another device only when an Admin moves it or a scorer taps Take over (that copy names them in takeover).\n    // Only an Admin deletes a game or brings one back.\n    match /hoopsGames/{gid} {\n      allow read: if hoopsIn();\n      allow create: if signedIn() && hoopsGameNew(hoopsLevel(), gid);\n      allow update: if signedIn() && hoopsGameEdit(hoopsLevel());\n      allow delete: if hoopsAdmin();\n    }\n    function hoopsGameNew(lvl, gid) { return lvl >= 2 && request.resource.data.id == gid\n        && (request.resource.data.deleted == false || lvl >= 4); }\n    function hoopsGameEdit(lvl) { return lvl >= 2\n        && request.resource.data.rev >= resource.data.rev\n        && ((request.resource.data.deleted == false && resource.data.deleted == false) || lvl >= 4)\n        && (resource.data.writer == null || request.resource.data.writer == resource.data.writer\n            || lvl >= 4 || request.resource.data.takeover == request.auth.uid); }\n    // The table (subs waiting to check in), booth notes, name notes, the opponent library and the PA's game-night script\n    // and prep: scorers and up write them, viewers read them.\n    match /hoopsBooth/{doc} {\n      allow read: if hoopsIn();\n      allow write: if hoopsScorer();\n    }\n    // Notes to the scorer (Brier Stats 0.41.0, Kevin): anyone let in, viewers too, sends the iPad scoring a game a short\n    // note (\"Check the score: I have 34-31\"). One document per note, written once by its sender with these fields only:\n    // the game, the words (300 at most), who (their own uid), their name, when, and maybe a play's id. A scorer marks it\n    // read (ok, nothing else) or deletes it (the scoring iPad clears a game's notes at the final); the sender may take\n    // back their own. Nothing here is public.\n    function hoopsMsgOk(id, d) { return id.size() <= 40 && d.keys().hasOnly(['g', 't', 'by', 'nm', 'at', 'p'])\n        && d.g is string && d.g.size() >= 1 && d.g.size() <= 40 && d.t is string && d.t.size() >= 1 && d.t.size() <= 300\n        && d.by == request.auth.uid && d.get('nm', '') is string && d.get('nm', '').size() <= 80\n        && d.get('p', '') is string && d.get('p', '').size() <= 40\n        && d.at is number && d.at <= request.time.toMillis() + 86400000; }\n    match /hoopsMsgs/{id} {\n      allow read: if hoopsIn();\n      allow create: if hoopsIn() && hoopsMsgOk(id, request.resource.data);\n      allow update: if hoopsScorer() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ok'])\n        && request.resource.data.ok is number;\n      allow delete: if hoopsScorer() || (hoopsIn() && resource.data.by == request.auth.uid);\n    }\n    // The public page: a small copy of each game (score, box score, recent plays) and the season list. Anyone can read it\n    // with no sign-in; only scorers write it. Nothing private goes here: no notes, no table, no name notes.\n    // With the fan page turned off (the season list's off switch) the game copies and the season stats are read only by\n    // people let in. The season list (it carries the switch), the scoreboard's two documents and the stream's score bug stay\n    // open. The scoreboard relay's sign-in writes the scoreboard's two documents and nothing else.\n    function hoopsPubOn() { let s = /databases/$(db)/documents/hoopsPublic/_season;\n      return !exists(s) || get(s).data.get('off', false) != true; }\n    function hoopsBoard() { let me = /databases/$(db)/documents/hoopsMembers/$(request.auth.uid);\n      return exists(me) && get(me).data.get('role', '') == 'scorer' && get(me).data.get('tier', '') == 'board'; }\n    match /hoopsPublic/{doc} {\n      allow get: if doc in ['_season', '_board', '_boardHb', '_bug'] || hoopsPubOn() || hoopsIn();\n      allow list: if hoopsIn();\n      allow create, update: if signedIn() && (doc in ['_board', '_boardHb'] ? (hoopsBoard() || hoopsLevel() >= 4)\n        : doc in ['_faces', '_logos'] ? hoopsLevel() >= 3 : hoopsPublicWrite(hoopsLevel(), doc));\n      allow delete: if signedIn() && (doc == '_season' ? hoopsLevel() >= 4\n        : doc in ['_board', '_boardHb'] ? hoopsLevel() >= 4\n        : doc in ['_faces', '_logos'] ? hoopsLevel() >= 3 : hoopsLevel() >= 2);\n    }\n    // A game's copy comes only from the device scoring it, so copies queued on a device that lost the game are refused.\n    // The season list's off switch (the fan page turned off) is an Admin's: anyone else's write leaves it as it was.\n    function hoopsPublicWrite(lvl, doc) { return lvl >= 2 && (doc == '_season'\n        ? lvl >= 4 || request.resource.data.get('off', false) == (resource == null ? false : resource.data.get('off', false))\n        : !exists(/databases/$(db)/documents/hoopsGames/$(doc))\n          || request.resource.data.w == get(/databases/$(db)/documents/hoopsGames/$(doc)).data.writer); }\n  }\n}\n";
 const Sync = (() => {
   const st = {phase:"off", err:"", uid:null, email:"", name:"", role:null, fb:null, auth:null, db:null, unsub:[], reqs:[], mems:[], invs:[], inv:invCode(), invErr:"", invOpen:false, invMade:null,
     dirty:new Set(), teamsDirty:false, teamsSent:null, teamsSentJ:"", gamesSeen:false, teamsSeen:false, tries:0, scriptDirty:false, pushing:false, timer:null, mode:"in", busy:false,
@@ -11053,6 +11272,9 @@ const Sync = (() => {
       const first = !st.boothSeen; st.boothSeen = true;
       if(changed){ save(); paFoldAll(); softRender(); if(ui.sheet && ui.sheet.lib) libRefresh(); } else if(first) softRender();
     }, dead));
+    // Notes to the scorer (0.41.0). Until an Admin publishes rules that know hoopsMsgs the cloud refuses this one, and then
+    // only notes are off on this device: everything else keeps syncing (so not dead()).
+    st.unsub.push(fb.onSnapshot(fb.collection(db, "hoopsMsgs"), snap => Msgs.heard(snap), e => Msgs.refused(e)));
     st.unsub.push(fb.onSnapshot(fb.doc(db, "hoopsBook", "teams"), snap => {
       // Opened with no signal: no rosters here only means none heard yet, not an empty cloud. Sending this device's on that
       // would put them over the cloud's the moment the signal's back.
@@ -11535,7 +11757,11 @@ const Sync = (() => {
     st.busy = false; render();
   }
   return {start, live, ready, settled, dirty, reset, owePids, dirtyBooth, dirtyTeams, dirtySay, dirtyBc, dirtyLib, dirtyScript, dirtyScriptSaves, seedSeason, panel, click, submit,
+    // Nothing on its way to the cloud right now (what's owed with no signal is kept on the device and goes at the next start).
+    idle:() => !live() || (!st.pushing && !st.dirty.size && !st.teamsDirty && !st.scriptDirty),
     phase:() => st.phase, role:() => st.role, uid:() => st.uid, who:() => String(st.name || "").trim().slice(0, 40),
+    // The name on a note to the scorer: the sign-in's name, else the start of its email.
+    me:() => (String(st.name || "").trim() || String(st.email || "").split("@")[0]).slice(0, 40),
     // For the player photos (Faces): the cloud's handles while live, and whether the cloud's rosters have been heard.
     cloud:() => live() ? {fb:st.fb, db:st.db} : null, teamsHeard:() => st.teamsSeen,
     // One doc to follow (the gym scoreboard's, Board): its unsubscribe, or null with sync off.
@@ -11814,7 +12040,7 @@ Social.boot();
 if(INV_URL && !PUB){ ui.tab = "setup"; render(); }
 if(S.sync || (invCode() && !PUB)) Sync.start();
 setInterval(() => Drive.tick(), 10000); window.addEventListener("online", () => setTimeout(() => Drive.tick(), 3000));
-if("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+Fresh.boot();
 }
 </script>
 </body>
