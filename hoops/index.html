@@ -5,7 +5,7 @@
 <!-- The page's lock: the only script that may run is the one in this file (named by the SHA-256 of its text) and files
      from this folder (fb.js). Text that turns up in the page from a roster, a game or the cloud can never run as code.
      After ANY edit to the script, run "python3 hoops/stamp.py hoops": with a stale hash the browser runs nothing. -->
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-ArLiis/W3mrAzX1pKioMemwuNuqU8I+iA0KgzIJFuRM='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-0nYBsiAw/DdW5YzPtEkYQw6irll8TT2DBFP9T//6R2I='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#094A28">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -48,6 +48,10 @@
 #perask p{margin:0 0 14px}
 #perask .row{display:flex;gap:10px;flex-wrap:wrap}
 #perask .btn{flex:1 1 160px;min-height:52px;font-size:18px}
+#afwarn{position:fixed;left:0;right:0;bottom:0;z-index:58;padding:10px max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));pointer-events:none}
+#afwarn .afw{pointer-events:auto;margin:0 auto;max-width:720px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#FFF4CC;color:#111;border:2px solid #C99A00;border-left:8px solid var(--green);border-radius:12px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.3);font-size:17px;line-height:1.35}
+#afwarn .afw>div{flex:1 1 260px;min-width:0}
+#afwarn .btn{flex:0 0 auto;min-height:48px;font-size:18px}
 html,body{margin:0;background:var(--white);color:var(--black)}
 body{font-family:var(--f-body);font-size:15px;line-height:1.35;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;padding-bottom:env(safe-area-inset-bottom)}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -929,6 +933,7 @@ td .face{width:24px;height:24px;margin:-5px 7px -4px 0}
 <main><div class="wrap" id="view"></div></main>
 <div id="fu"></div>
 <div id="perask" hidden></div>
+<div id="afwarn" hidden></div>
 <div id="sheet"></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <!-- Shows only if the script below never runs (after 5 seconds): the page's lock refuses a script whose stamp is stale, and
@@ -942,7 +947,7 @@ td .face{width:24px;height:24px;margin:-5px 7px -4px 0}
    truth and the cloud is only a pipe, so scoring never waits on signal. Mirrors Mound Book's design and shares its Firebase project.
    Every number on every screen is computed by replaying the game's play list, so a correction anywhere fixes everything. */
 { const n = document.getElementById("nostart"); if(n) n.remove(); }   // the script is running: see #nostart
-const BS_VERSION = "0.39.1";
+const BS_VERSION = "0.40.0";
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const rid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -1769,7 +1774,7 @@ function touch(g){ byWho(g); g.rev = (g.rev || 0) + 1; g.upd = Date.now(); save(
 function claim(g){ if(!g.writer){ g.writer = S.dev; g.writerAt = Date.now(); } }
 // The game fields the edit sheet, Final and Reopen change. g.fed keeps when each was last changed, so two devices fixing a
 // game that's over at the same time keep each other's fields (mergeGame). A copy from before stamps counts as 0.
-const GFIELDS = ["date", "time", "opp", "ha", "event", "district", "off", "forfeit", "ppdFrom", "offWas", "status", "quarters", "qlen", "bfin", "rv", "scrim", "uni", "unl", "site", "att", "fill", "fix"];
+const GFIELDS = ["date", "time", "opp", "ha", "event", "district", "off", "forfeit", "ppdFrom", "offWas", "status", "quarters", "qlen", "bfin", "rv", "scrim", "uni", "unl", "site", "att", "fill", "fix", "af"];
 function edField(g, ks){ if(!ks.length) return; const t = Date.now(); g.fed = {...(g.fed || {})}; ks.forEach(k => { g.fed[k] = t; }); }
 // One game from two copies of it: base, plus every change in other that's newer (plays by mergeEv, players by their edit
 // stamp ed, game fields by g.fed, numbers the PA's list put in). Where neither side's change is newer, base's stands.
@@ -2083,10 +2088,124 @@ function undo(){
    timeout), the Scorer page asks whether the period ended: Yes ends it, No asks again after another quiet 90 seconds.
    Never between periods, before the first play, after Final, or while the gym scoreboard's feed shows the clock running. */
 const PER_ASK = 90000, PER_ASK_TMO = 150000;
+/* ---------- auto-final (Kevin, 0.40.0) ----------
+   Scorers forget the Final tap (on 12-04 the boys game sat "live" at 79-67 for an hour after the horn). A decided game in
+   its last period (the 4th, a jamboree's 2nd half, or an overtime) goes final by itself once it has been quiet:
+   - quiet: no play tapped, fixed or put in, no edit to the game, and the gym board's clock not running;
+   - the board's clock ran out (0:00) in that period with a team ahead, or the scorer ended the period with one ahead: a
+     warning after 90 quiet seconds and Final at 3:00;
+   - otherwise a warning at 10 quiet minutes and Final at 15.
+   Never a tied game (overtime's next). A plain Final, no "stats under review" (Kevin), on every kind of game. Still going on
+   the warning waits for another 15 quiet minutes (the 0:00 shortcut comes back only when the board runs out again after
+   it); Reopen does the same.
+   The scoring device does it. An iPad stops running a web page when it's locked or the app's put away, so once the
+   scorer's heartbeat has been silent two minutes, any other signed-in scorer's device with the app open (the PA's laptop,
+   Jim's MacBook, a coach's phone) does it a minute past the time, with the board read from its doc; the rules take a
+   scorer's change to a game that keeps its writer, as with any fix to a game that's over, and the merge keeps Final over
+   live. Whichever device is opened first after that catches up.
+   g.af: {at, why, by} once made final this way (by 1: another device, 2: the cloud job, hoops/cloud); {no} after Still going or
+   Reopen. */
+const AF = {warn:"", key:"", wake:Date.now(), un:null, bd:null, bat:0};
+const AF_SLOW = [10 * 60000, 15 * 60000], AF_FAST = [90000, 180000], AF_QUIET = 120000, AF_LATE = 60000;
+// The newest thing anyone did to the game: a play tapped, fixed, taken back or put in; an edit; Still going.
+function afLast(g){
+  let t = Math.max(+g.upd || 0, (g.af && +g.af.no) || 0);
+  for(const e of g.ev) if(e) t = Math.max(t, +e.at || 0, +e.ed || 0, +e.la || 0);
+  return t;
+}
+// The gym board for game g: the scoring iPad's Board, or the doc itself on another device (afWatch). Null: no board (away,
+// no feed, or the board isn't this game's).
+function afBoard(g){ return !g || g.ha === "Away" ? null : mine(g) ? Board.afView(g) : afBoardDoc(); }
+function afBoardDoc(){
+  const d = AF.bd, now = Date.now(); if(!d || d.v !== 1 || d.stale || d.bye || typeof d.cs !== "number" || now - AF.bat > 3 * 3600e3) return null;
+  if(d.run && now - AF.bat > 45000) return null;   // the relay writes every 30 seconds while the clock runs: it's gone
+  const s = d.run ? Math.max(0, d.cs - (now - (+d.ct || now)) / 1000) : Math.max(0, d.cs);
+  return {q:Number.isInteger(d.q) ? d.q : null, s:Math.floor(s * 10 + 1e-6) / 10, r:!!d.run && s > 0, us:typeof d.home === "number" ? d.home : null,
+    them:typeof d.vis === "number" ? d.vis : null, end:typeof d.runEnd === "number" ? d.runEnd : null};
+}
+// When game g goes final if nothing else happens: {warn, fin, base, why} (ms), why "idle", "horn" (the board ran out) or
+// "end" (the scorer ended the period). Null: not live, not into its last period, tied, or the board's clock is running.
+function afPlan(g, now = Date.now(), b = afBoard(g)){
+  if(!g || g.status !== "live" || g.deleted || !Array.isArray(g.ev)) return null;
+  const live = g.ev.filter(e => e && !e.v && !PREGAME(e)); if(!live.length) return null;
+  const Q = g.quarters || 4, R = replay(g), q = R.brk ? R.q - 1 : R.q;
+  if(q < Q || R.sc.us === R.sc.them) return null;
+  const bd = b && Number.isInteger(b.q) && b.q >= q ? b : null;   // a board back in an earlier period is on another game
+  if(bd && bd.us != null && bd.us === bd.them) return null;        // tied on the board: overtime
+  if(bd && bd.r) return null;                                        // the clock's running: still playing
+  const last = Math.max(afLast(g), bd && bd.end ? Math.min(bd.end, now) : 0), no = (g.af && +g.af.no) || 0;
+  let horn = 0, why = "idle";
+  if(bd && bd.s === 0 && bd.q >= Q && bd.us != null && bd.them != null){ horn = bd.end || last; why = "horn"; }
+  else if(R.brk && live[live.length - 1].t === "PER"){ horn = +live[live.length - 1].at || last; why = "end"; }
+  const fast = horn > no, base = fast ? Math.max(last, horn) : last, T = fast ? AF_FAST : AF_SLOW;
+  return {warn:base + T[0], fin:base + T[1], base, why:fast ? why : "idle"};
+}
+// Another device steps in: a scorer here, the cloud's games heard, the scoring iPad silent for two minutes.
+function afBackup(g){ return !g.practice && !!g.writer && g.writer !== S.dev && Sync.live() && Sync.ready() && canScore() && !locked(g) && scorerQuiet(g) * 1000 >= AF_QUIET; }
+// Each device its own extra wait (up to half a minute), so two of them don't both write it.
+function afSpread(){ let h = 0; for(const c of String(S.dev || "")) h = (h * 31 + c.charCodeAt(0)) % 30011; return h % 30000; }
+function afTick(){
+  if(PUB || OBS || !S || !S.games) return;
+  const now = Date.now(); let w = null;
+  for(const g of Object.values(S.games)){
+    if(!g || g.status !== "live" || g.deleted || !Array.isArray(g.ev)) continue;
+    const own = mine(g);
+    // Just opened or woken: up to half a minute for the cloud's copy first (another device may have made it final already).
+    if(own){ if(!canEdit(g) || (Sync.live() && !Sync.ready() && now - AF.wake < 30000)) continue; }
+    else if(!afBackup(g)) continue;
+    const p = afPlan(g, now); if(!p) continue;
+    if(own){ if(now >= p.fin) afFinal(g, p, false); else if(now >= p.warn && (!w || p.fin < w.p.fin)) w = {g, p}; }
+    else if(now >= p.fin + AF_LATE + afSpread()) afFinal(g, p, true);
+  }
+  afShow(w); afWatch();
+}
+function afFinal(g, p, other){
+  const R = replay(g);
+  g.status = "final"; g.af = {at:Date.now(), why:p.why, ...(other ? {by:1} : {})}; edField(g, ["status", "af"]);
+  if(AF.warn === g.id) afShow(null);
+  touch(g);
+  if(!document.hidden) toast(`Made final: ${usName(g)} ${R.sc.us}, ${g.opp} ${R.sc.them}. ${afWhy(g.af)}${mine(g) ? " Tap Reopen if it isn't over." : ""}`, 8000);
+}
+function afWhy(a){ const w = a && a.why; return w === "horn" ? "The board's clock ran out with a team ahead." : w === "end" ? "The last period ended with a team ahead." : "Nothing was put in for 15 minutes."; }
+// The FINAL flag on a game made final this way.
+function afNote(g){ const a = g && g.af; if(!a || typeof a.at !== "number" || !Number.isFinite(a.at)) return "";
+  return ` <span class="small">Made final by itself at ${esc(new Date(a.at).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}))}${a.by === 2 ? ", by the cloud check while every device was off" : a.by ? ", from another device while the scoring iPad was quiet" : ""}. ${esc(afWhy(a))}</span>`; }
+// The warning, on the scoring device only (not the PA's or Jim's page): which game, its score, when it goes final.
+function afShow(w){
+  const el = $("#afwarn"); if(!el) return; const g = w && !ANN_ONLY && !BC_ONLY ? w.g : null; AF.warn = g ? g.id : "";
+  if(!g){ if(!el.hidden){ el.hidden = true; el.innerHTML = ""; } AF.key = ""; return; }
+  const R = replay(g), Q = g.quarters || 4, k = [g.id, w.p.fin, w.p.why, R.sc.us, R.sc.them].join("|"), now = Date.now();
+  if(AF.key !== k){ AF.key = k;
+    const pw = perWords(g, Math.max(Q, R.brk ? R.q - 1 : R.q)), at = new Date(w.p.fin).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+    const head = w.p.why === "horn" ? `The clock ran out in the ${pw}.` : w.p.why === "end" ? `The ${pw} is over.` : `Nothing put in for ${Math.max(1, Math.floor((now - w.p.base) / 60000))} minutes.`;
+    el.innerHTML = `<div class="afw" role="alert"><div><b>${esc(head)}</b> ${esc(usName(g))} ${R.sc.us}, ${esc(g.opp)} ${R.sc.them} goes final at ${esc(at)} (<span data-afleft></span>) unless you tap Still going.</div><button class="btn primary" data-act="afno" data-gid="${esc(g.id)}">Still going</button></div>`;
+    el.hidden = false; try{ navigator.vibrate && navigator.vibrate([120, 80, 120]); }catch(e){} }
+  const s = Math.max(0, Math.ceil((w.p.fin - now) / 1000)), l = el.querySelector("[data-afleft]"); if(l) l.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " left";
+}
+// What the cloud job (hoops/cloud, every 5 minutes) needs from the book, worked out here where replay lives. It rides along
+// with every write of the game (Sync's push): q the period last played, us/them the book's score, Q the periods in a game,
+// horn when the scorer ended that period (0 while it's still going). The job reads nothing else from the app.
+function afSum(g){
+  try{ if(!g || !Array.isArray(g.ev)) return null; const R = replay(g), live = g.ev.filter(e => e && !e.v && !PREGAME(e)), x = live[live.length - 1];
+    return {v:1, q:R.brk ? R.q - 1 : R.q, us:R.sc.us, them:R.sc.them, Q:g.quarters || 4, n:live.length, horn:R.brk && x && x.t === "PER" ? +x.at || 0 : 0}; }
+  catch(e){ return null; }
+}
+// After a tap: a warning whose game isn't due any more goes now, not at the next tick.
+function afRefresh(){ if(!AF.warn) return; const g = S.games[AF.warn], p = g && mine(g) ? afPlan(g) : null; if(!p || Date.now() < p.warn) afShow(null); }
+// Another device reads the gym board only while a game it may finish could need it (a home or neutral game whose scorer
+// has gone quiet a minute), and stops after.
+function afWatch(){
+  const want = !PUB && !OBS && Sync.live() && canScore() && Object.values(S.games).some(g => g && g.status === "live" && !g.deleted && !g.practice && g.ha !== "Away" && g.writer && g.writer !== S.dev && scorerQuiet(g) >= 60);
+  if(want && !AF.un){ AF.un = Sync.watch("hoopsPublic", "_board", snap => { if(snap.metadata.fromCache || !snap.exists()) return;
+      const d = boardDoc(snap.data()); AF.bd = d; AF.bat = d && d.at && d.at.toMillis ? d.at.toMillis() : Date.now(); }, () => { AF.bd = null; }) || null; }
+  else if(!want && AF.un){ try{ AF.un(); }catch(e){} AF.un = null; AF.bd = null; }
+}
+setInterval(() => afTick(), 5000);   // by name, so a test can hold it still (golden.js does)
+document.addEventListener("visibilitychange", () => { if(!document.hidden){ AF.wake = Date.now(); setTimeout(afTick, 4000); } });
 function perWords(g, q){ const Q = g.quarters || 4; if(q > Q) return q === Q + 1 ? "overtime" : "overtime " + (q - Q);
   return (["1st", "2nd", "3rd", "4th"][q - 1] || q + "th") + (Q === 2 ? " half" : " quarter"); }
 function perAskDue(g, now = Date.now()){
-  if(PUB || ui.tab !== "desk" || !g || g.status !== "live" || !canEdit(g)) return 0;
+  if(PUB || ui.tab !== "desk" || !g || g.status !== "live" || !canEdit(g) || AF.warn === g.id) return 0;
   const live = g.ev.filter(e => !e.v && !PREGAME(e)); if(!live.length) return 0;
   const R = replay(g); if(R.brk) return 0;
   const last = Math.max(0, ...g.ev.map(e => Math.max(e.at || 0, e.ed || 0))), no = ui.perNo && ui.perNo.gid === g.id && ui.perNo.q === R.q ? ui.perNo.at : 0;
@@ -2253,7 +2372,7 @@ function keepOpen(fn){
   $$("details[data-keep]").forEach(d => { const k = d.dataset.keep; if(k in ui.open) d.open = ui.open[k]; });
   if(Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
 }
-function render(){ keepOpen(draw); retitle(); renderPerAsk(); }
+function render(){ keepOpen(draw); retitle(); renderPerAsk(); afRefresh(); }
 function retitle(){
   let g = null, R = null;
   if(PUB){ const sn = PS.gid && PS.snap[PS.gid]; if(sn){ const p = pubGame(sn); g = p.g; R = p.R; } }
@@ -2319,7 +2438,7 @@ function viewDesk(){
   else if(!canEdit(g) && !locked(g)) h += `<div class="flag bad"><span>Another device is scoring this game. Only one device scores at a time.${S.strand[g.id] ? ` <b>${S.strand[g.id].length} play(s) tapped here never reached the cloud</b> before it took over: taking over puts them back in.` : ""}</span><button class="btn sm" data-act="takeover">Take over scoring here</button></div>`;
   // The first game of a doubleheader is over: the next one tonight is one tap away (the book has about ten minutes).
   if(g.status === "final"){ const nx = g.practice ? null : Object.values(S.games).filter(x => x.id !== g.id && !x.deleted && !x.practice && !x.off && !x.forfeit && x.date === g.date && x.status !== "final").sort((a, b) => (a.time || "").localeCompare(b.time || ""))[0];
-    h += `<div class="flag ok"><b>FINAL${reviewOf(g) ? " · stats under review" : ""}.</b> ${reviewOf(g) && !g.practice ? `<button class="btn sm primary" data-act="recon" ${canEdit(g) ? "" : "disabled"}>Check against the paper book</button> ` : g.rv && g.rv.s === "done" ? `<button class="btn sm" data-act="recon">Signed off ✓</button> ` : ""}${locked(g) ? `Locked: final for over 24 hours.${canCoach() ? ` <button class="btn sm" data-act="unlock">Unlock to fix</button>` : " A coach can unlock it."}` : "Corrections still work and fix the box score everywhere."}${mine(g) && !locked(g) ? ` <button class="btn sm" data-act="reopen">Reopen</button>` : ""}${canScore() ? ` <button class="btn sm" data-act="savebk">${bkSaved[g.id] >= (g.upd || 1) ? "Backup saved ✓" : "Save backup"}</button>${driveTag(g)}` : ""}${nx ? `<span style="margin-left:auto">Next: <b>${esc(usName(nx))} ${gameTitle(nx)}</b>${nx.time ? " · " + esc(timeWords(nx.time)) : ""}</span><button class="btn sm" data-act="open" data-gid="${nx.id}">Open</button>` : ""}</div>`; }
+    h += `<div class="flag ok"><b>FINAL${reviewOf(g) ? " · stats under review" : ""}.</b>${afNote(g)} ${reviewOf(g) && !g.practice ? `<button class="btn sm primary" data-act="recon" ${canEdit(g) ? "" : "disabled"}>Check against the paper book</button> ` : g.rv && g.rv.s === "done" ? `<button class="btn sm" data-act="recon">Signed off ✓</button> ` : ""}${locked(g) ? `Locked: final for over 24 hours.${canCoach() ? ` <button class="btn sm" data-act="unlock">Unlock to fix</button>` : " A coach can unlock it."}` : "Corrections still work and fix the box score everywhere."}${mine(g) && !locked(g) ? ` <button class="btn sm" data-act="reopen">Reopen</button>` : ""}${canScore() ? ` <button class="btn sm" data-act="savebk">${bkSaved[g.id] >= (g.upd || 1) ? "Backup saved ✓" : "Save backup"}</button>${driveTag(g)}` : ""}${nx ? `<span style="margin-left:auto">Next: <b>${esc(usName(nx))} ${gameTitle(nx)}</b>${nx.time ? " · " + esc(timeWords(nx.time)) : ""}</span><button class="btn sm" data-act="open" data-gid="${nx.id}">Open</button>` : ""}</div>`; }
   const flagged = h.length > 0, pers = []; for(let q = 1; q <= Math.max(Q, R.q); q++) pers.push(q);
   // Decided: the horn ended the fourth (or an overtime) with the score not tied and nothing played since. Only then is
   // "Make it final" the big button; through the fourth it's one confirm from sending FINAL to every fan.
@@ -9002,7 +9121,8 @@ document.addEventListener("click", async ev => {
     case "final": { if(!g || !canEdit(g)) break; const R = replay(g);
       if(!confirm(`Make it final: ${usName(g)} ${R.sc.us}, ${g.opp} ${R.sc.them}?`)) break;
       g.status = "final"; edField(g, ["status"]); openReview(g); touch(g); if(!g.practice) reconSheet(g); else toast("Final. Send it to Bobcats Scorebook when you're ready."); break; }
-    case "reopen": if(!g || !canScore() || !mine(g) || locked(g)) break; g.status = "live"; edField(g, ["status"]); touch(g); break;
+    case "reopen": if(!g || !canScore() || !mine(g) || locked(g)) break; g.status = "live"; g.af = {no:Date.now()}; edField(g, ["status", "af"]); touch(g); break;
+    case "afno": { const x = S.games[a.dataset.gid]; if(!x || x.status !== "live" || !canEdit(x)) break; x.af = {no:Date.now()}; edField(x, ["af"]); touch(x); afShow(null); toast("Still going. It goes final after 15 quiet minutes.", 3500); break; }
     case "takeover": if(!g || !confirm("Take over scoring " + usName(g) + " " + gameTitle(g).replace(/<[^>]+>/g, "") + " on this device? The device scoring it now stops: its taps won't count until it takes the game back.")) break;       { const strand = S.strand[g.id] || [], cut = g.writerAt || 0, R0 = replay(g);
         // Both devices scored after the other one took over: the same baskets would count twice. One side's plays for
         // that stretch, not both.
@@ -9577,7 +9697,7 @@ const rzNet = () => !(S.sync || S.teamsBase != null) || Sync.ready(), rzNoNet = 
 // past anything a copy from before could reach, so the cloud refuses that copy's late or queued writes (rev never decreases)
 // and Restore never puts an older backup over it. Undo of a reset is a reset too, back to the plays; it names the resets
 // whose copies hold the same game (rzOf), so plays such a copy has that the Undo lacks fold back in (Sync's rzJoin).
-const RZ_REV = 1e6, RZ_F = ["status", "forfeit", "off", "offWas", "writer", "writerAt", "takeover", "fill", "fix"];
+const RZ_REV = 1e6, RZ_F = ["status", "forfeit", "off", "offWas", "writer", "writerAt", "takeover", "fill", "fix", "af"];
 function rzNew(g){ g.rz = Math.max(Date.now(), (g.rz || 0) + 1); g.rev = (g.rev || 0) + RZ_REV; }
 // A game reset before its day was scored by mistake. The visitors the scorer typed into its book on the day it was scored
 // (each one the saved roster got from that typing, under his own id), played or not, go with its plays: out of the book
@@ -9593,7 +9713,7 @@ const rzReal = (g, k, day) => { const e = S.lib.e[k] || {}; return Object.values
   && ((x.them || []).some(q => q.pid === k || (paNum(q.num) === e.num && !!nameKey(q.name) && !!nameKey(e.name) && sameKid(q.name, e.name))) || paVis(x).some(v => v.pid === k))); };
 function resetGame(g, vis){
   const was = JSON.parse(JSON.stringify(g)), f0 = GFIELDS.map(k => JSON.stringify(g[k] ?? null));
-  rzNew(g); delete g.rzOf; g.ev = []; delete g.fill; delete g.fix; g.status = "pre"; if(g.offWas) g.off = g.offWas; delete g.offWas; delete g.forfeit; g.writer = null; delete g.writerAt; g.takeover = null;
+  rzNew(g); delete g.rzOf; g.ev = []; delete g.fill; delete g.fix; delete g.af; g.status = "pre"; if(g.offWas) g.off = g.offWas; delete g.offWas; delete g.forfeit; g.writer = null; delete g.writerAt; g.takeover = null;
   // Whether tonight's visitors' list had anyone (1 or 0): only a list the reset found is kept (rzHold). Said for this
   // reset (rzVisAt), so one made later on a device still on 0.4.2, which doesn't say, never reads as this one's. Its Undo
   // carries it over, and a Redo keeps what the first reset found (vis).
@@ -11182,7 +11302,7 @@ const Sync = (() => {
         // may have claimed the game, or fixed it too (the listener folds both sets of fixes together).
         if(g.writer !== S.dev && (!st.gamesSeen || st.stale)) continue;
         const rev = g.rev;
-        try{ await fb.setDoc(fb.doc(db, "hoopsGames", id), clean(g)); }
+        try{ await fb.setDoc(fb.doc(db, "hoopsGames", id), clean({...g, afs:afSum(g)})); }   // afs: for the cloud job (afSum)
         catch(e){ if(!String((e && e.code) || "").includes("permission")) throw e;
           // Reset on another device: this copy was from before it, and the listener takes the cloud's. Asked here when the
           // listener hasn't heard it yet, so the copy isn't taken for one another device is scoring.
@@ -11429,7 +11549,7 @@ const Sync = (() => {
       fb.deleteDoc(fb.doc(db, "hoopsPublic", id)).then(() => Votc.poke(id)).catch(() => {});   // lock screens drop it too
       if(st.bug.id === id){ st.bug.id = null; st.bug.last = ""; } },   // the bug drops a game whose public copy goes away
     token:() => st.auth && st.auth.currentUser ? st.auth.currentUser.getIdToken() : Promise.reject(new Error("Sign in to Brier Stats first.")),
-    stale:() => st.stale, label:() => (ROLE_NAME[st.role] || "Viewer") + (st.stale ? " · not updating" : boss(st.role) && st.reqs.length ? " · " + st.reqs.length + " waiting" : pubOwed() ? " · updating fan page" : " · live")};
+    stale:() => st.stale, ready:() => ready(), label:() => (ROLE_NAME[st.role] || "Viewer") + (st.stale ? " · not updating" : boss(st.role) && st.reqs.length ? " · " + st.reqs.length + " waiting" : pubOwed() ? " · updating fan page" : " · live")};
 })();
 
 /* ---------- the gym scoreboard (hoopsPublic/_board) ----------
@@ -11663,7 +11783,10 @@ const Board = (() => {
   // Kevin (0.26.0): the board's score and team fouls for the Book check at a break (Greenbrier is HOME on the board).
   function score(g){ if(!g || g.id !== st.gid || !ok()) return null; const d = st.d; if(typeof d.home !== "number" || typeof d.vis !== "number") return null;
     return {us:d.home, them:d.vis, hf:typeof d.hf === "number" ? d.hf : null, vf:typeof d.vf === "number" ? d.vf : null, q:Number.isInteger(d.q) ? d.q : null}; }
-  return {check, stamp, strip, sheet, dismiss, clock, live:ok, pub, notYet, autoReady, arrowGo, score};
+  // For auto-final (afPlan): the board as game g's scoring iPad hears it, and when its clock last stopped (this iPad's time).
+  function afView(g){ if(!g || g.id !== st.gid || !ok()) return null; const d = st.d, s = fl(left(d, Date.now()));
+    return {q:Number.isInteger(d.q) ? d.q : null, s, r:!!d.run && s > 0, us:typeof d.home === "number" ? d.home : null, them:typeof d.vis === "number" ? d.vis : null, end:typeof d.runEnd === "number" ? d.runEnd + skew() : null}; }
+  return {check, stamp, strip, sheet, dismiss, clock, live:ok, pub, notYet, autoReady, arrowGo, score, afView};
 })();
 
 /* ---------- boot ---------- */

@@ -1,0 +1,11 @@
+{
+  "name": "brier-stats-cloud",
+  "description": "Brier Stats cloud job: makes a quiet, decided game final when every device is off (0.40.0)",
+  "private": true,
+  "main": "index.js",
+  "engines": { "node": "22" },
+  "dependencies": {
+    "firebase-admin": "^13.6.0",
+    "firebase-functions": "^7.0.0"
+  }
+}
