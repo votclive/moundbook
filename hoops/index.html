@@ -5,7 +5,7 @@
 <!-- The page's lock: the only script that may run is the one in this file (named by the SHA-256 of its text) and files
      from this folder (fb.js). Text that turns up in the page from a roster, a game or the cloud can never run as code.
      After ANY edit to the script, run "python3 hoops/stamp.py hoops": with a stale hash the browser runs nothing. -->
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-ivuet0nd/08MbRZxtUceE64rxT8F4WnI1QXAOebEZyU='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-jlLlFLCBT42kONAj1dj+apQ9SAHfZqG8XM0rJd4x4Bs='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#094A28">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2301,6 +2301,7 @@ function draw(){
   pill.querySelector("span").textContent = ph === "live" ? Sync.label() : ph === "loading" ? "Connecting…" : ph === "signedout" ? "Not signed in" : ph === "waiting" ? "Waiting to be let in" : ph === "board" ? "Scoreboard only" : ph === "nosignal" ? "No signal" : ph === "error" ? "Sync problem" : "This device";
   const banners = [];
   if(!SAVE.ok) banners.push(`<div class="flag bad" role="alert">NOT SAVING: ${esc(SAVE.err)}</div>`);
+  { const fr = Fresh.banner(); if(fr) banners.push(fr); }   // a new version waiting (0.40.0)
   // Notes to the scorer (0.40.0): the scoring iPad's banner on every page (the Scorer page puts it in its own top), and
   // the button to send one on the pages that follow a game.
   if(ui.tab !== "desk"){ const mf = msgFlag(); if(mf) banners.push(mf); }
@@ -8867,6 +8868,7 @@ document.addEventListener("click", async ev => {
   switch(act){
     case "go": ui.tab = a.dataset.tab; saveUi(); render(); window.scrollTo(0, 0); break;
     case "msgnew": msgSheet(g); break;
+    case "freshgo": Fresh.go(); break;
     case "msgok": Msgs.read(a.dataset.id); break;
     case "msgfix": { const m = Msgs.get(a.dataset.id), gg = m && S.games[m.g], e = gg && m.p ? gg.ev.find(x => x && x.id === m.p && !x.v) : null;
       Msgs.read(a.dataset.id); if(gg && gg === g && e && canEdit(gg)) fixSheet(gg, e); break; }
@@ -10159,6 +10161,57 @@ const StaffBoard = (() => {
     if(t) document.querySelectorAll("#view [data-tick]").forEach(el => { if(el.textContent !== t) el.textContent = t; });
   }, 250);
   return {want, per};
+})();
+
+/* ---------- a new version reaches a device that never reloads (0.40.0) ----------
+   The app is kept on each device so it opens in a gym with no signal, so a new version arrives only with a page load and
+   runs from the load after that. An iPad that keeps Brier Stats open and only puts it away never loads it again: on Dec 4
+   2026 both games were scored on copies too old to tell VOTC Live about plays, so lock screens froze. Now the app asks for
+   a new version whenever it comes back on screen and every 30 minutes while it's up, and once one has taken over it
+   reloads itself at the first safe moment: no sheet open, nothing being typed, every change sent, and no game under way
+   (live and not over). During a game a banner offers it instead, and it happens by itself after the final.
+   The Mac and iPad apps serve their own copy from the device (no service worker): those update with a new app. */
+const Fresh = (() => {
+  const sw = "serviceWorker" in navigator && location.protocol === "https:" ? navigator.serviceWorker : null;
+  const st = {reg:null, had:false, ready:false, asked:0, going:false};
+  const underway = () => Object.values(S.games).some(g => !g.practice && !g.deleted && g.status === "live" && !openGame(g) && Date.now() - lastAtOf(g) < 4 * 3600e3);
+  const lastGo = () => { try{ return +sessionStorage.getItem("bsFresh") || 0; }catch(e){ return 0; } };
+  function blocker(){
+    if(ui.sheet) return "sheet";
+    const a = document.activeElement; if(a && a !== document.body && a.matches("textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit])")) return "typing";
+    if(!Sync.idle()) return "sending";
+    return underway() ? "game" : "";
+  }
+  function go(){
+    if(st.going) return; st.going = true;
+    try{ flushTyping(); save(); }catch(e){}
+    try{ sessionStorage.setItem("bsFresh", String(Date.now())); }catch(e){}
+    setTimeout(() => location.reload(), 300);
+  }
+  // By itself only once a minute at most, so a copy that keeps getting replaced can't keep reloading.
+  function maybe(){ if(st.ready && !st.going && !blocker() && Date.now() - lastGo() > 60000) go(); }
+  function check(force){
+    if(!st.reg || document.hidden || navigator.onLine === false || (!force && Date.now() - st.asked < 60000)) return;
+    st.asked = Date.now(); st.reg.update().catch(() => {});
+  }
+  function boot(){
+    if(!sw) return;
+    st.had = !!sw.controller;
+    sw.addEventListener("controllerchange", () => {
+      if(!st.had){ st.had = true; return; }   // the first copy this browser keeps is this same version
+      st.ready = true; render(); maybe();
+    });
+    sw.register("sw.js").then(r => { st.reg = r; st.asked = Date.now(); }).catch(() => {});
+    document.addEventListener("visibilitychange", () => { if(!document.hidden){ check(false); maybe(); } });
+    window.addEventListener("online", () => check(true));
+    setInterval(() => { maybe(); if(Date.now() - st.asked > 30 * 60000) check(true); }, 10000);
+  }
+  function banner(){
+    if(!st.ready || st.going) return "";
+    const why = blocker();
+    return `<div class="flag msg" role="status"><span><b>Brier Stats has an update.</b> ${why === "game" ? "It switches over by itself after the final, or tap Update now at a timeout or the half: it takes a second and nothing is lost." : "It switches over by itself in a moment."}</span><button class="btn sm primary" data-act="freshgo">Update now</button></div>`;
+  }
+  return {boot, banner, go};
 })();
 
 /* ---------- public page (?live, or /hoops/live/) ----------
@@ -11584,6 +11637,8 @@ const Sync = (() => {
     st.busy = false; render();
   }
   return {start, live, ready, settled, dirty, reset, owePids, dirtyBooth, dirtyTeams, dirtySay, dirtyBc, dirtyLib, dirtyScript, dirtyScriptSaves, seedSeason, panel, click, submit,
+    // Nothing on its way to the cloud right now (what's owed with no signal is kept on the device and goes at the next start).
+    idle:() => !live() || (!st.pushing && !st.dirty.size && !st.teamsDirty && !st.scriptDirty),
     phase:() => st.phase, role:() => st.role, uid:() => st.uid, who:() => String(st.name || "").trim().slice(0, 40),
     // The name on a note to the scorer: the sign-in's name, else the start of its email.
     me:() => (String(st.name || "").trim() || String(st.email || "").split("@")[0]).slice(0, 40),
@@ -11862,7 +11917,7 @@ Social.boot();
 if(INV_URL && !PUB){ ui.tab = "setup"; render(); }
 if(S.sync || (invCode() && !PUB)) Sync.start();
 setInterval(() => Drive.tick(), 10000); window.addEventListener("online", () => setTimeout(() => Drive.tick(), 3000));
-if("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+Fresh.boot();
 }
 </script>
 </body>
