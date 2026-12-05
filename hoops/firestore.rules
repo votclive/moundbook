@@ -168,7 +168,7 @@ service cloud.firestore {
       allow read: if hoopsIn();
       allow write: if hoopsScorer();
     }
-    // Notes to the scorer (Brier Stats 0.40.0, Kevin): anyone let in, viewers too, sends the iPad scoring a game a short
+    // Notes to the scorer (Brier Stats 0.41.0, Kevin): anyone let in, viewers too, sends the iPad scoring a game a short
     // note ("Check the score: I have 34-31"). One document per note, written once by its sender with these fields only:
     // the game, the words (300 at most), who (their own uid), their name, when, and maybe a play's id. A scorer marks it
     // read (ok, nothing else) or deletes it (the scoring iPad clears a game's notes at the final); the sender may take
