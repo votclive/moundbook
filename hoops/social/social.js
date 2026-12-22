@@ -100,7 +100,7 @@
     { k: "ot1", label: "End of OT", tag: "End of OT", after: "after overtime", ot: true },
     { k: "ot2", label: "End of 2OT", tag: "End of 2OT", after: "after double overtime", ot: true }
   ];
-  var state = { games: {}, settings: {}, filter: "all", open: null, tab: "x", drafts: {}, spin: {}, showOT: {}, bsOpen: {}, bsMsg: {}, readOnly: false, loaded: false,
+  var state = { games: {}, settings: {}, filter: "all", open: null, tab: "x", drafts: {}, spin: {}, showOT: {}, readOnly: false, loaded: false,
     view: "gameday", rosters: { Girls: [], Boys: [] }, gdNight: null, gdTab: "x", gdTheme: {}, gdMsg: "", week: null, weekTier: "playful", luTab: "x" };
   var db = null;
   try { var f = localStorage.getItem("scorebook." + MODE + ".filter"); if (f) state.filter = f; } catch (e) {}
@@ -575,7 +575,7 @@
     var matchup = who + " " + siteWord(g0) + " " + opp;
     var times = grp.map(function (g) { return (both ? nick(g.team) + " " : "") + (fmtTime(g.time) || "time TBD"); }).join(" · ");
     var when = (both ? "" : "Tip-off ") + times;
-    var where = home ? "📍 " + gymName() : g0.home_away === "Neutral" ? "📍 Neutral site" : "";
+    var where = home ? "📍 " + (g0.site || gymName()) : g0.home_away === "Neutral" ? "📍 " + (g0.site || "Neutral site") : "";
     var ev = [g0.event, grp.some(function (g) { return g.district; }) ? "District 9 game" : ""].filter(Boolean).join(" · ");
     var rr = grp.map(function (g) { var r = recordBefore(g.team, g.date); return r.n ? nick(g.team) + " " + r.w + "-" + r.l + (r.dw + r.dl ? " (" + r.dw + "-" + r.dl + " D9)" : "") : ""; });
     var recs = SHOW_RECORDS && rr.every(Boolean) ? rr.join(" · ") : ""; // only when every team in the post has a record to show
@@ -930,7 +930,7 @@
     o = o || {}; var ph = o.ph, side = o.side || "right";
     var v = GV[size], g0 = grp[0], B = base(v, false, teamLabel(grp.map(function (g) { return g.team; }))), ctx = B.ctx;
     var top = v.pTop, bottom = v.pBot, free = ph ? hero(ctx, v, ph, side, top, bottom) : shieldHero(ctx, v, side, top, bottom);
-    var where = g0.home_away === "Home" ? gymName().toUpperCase() : g0.event ? g0.event.toUpperCase() : "";
+    var where = (g0.home_away === "Home" ? g0.site || gymName() : (g0.home_away === "Neutral" && g0.site) || g0.event || "").toUpperCase();
     var theme = (grp.map(function (g) { return g.theme || ""; }).filter(Boolean)[0] || "").toUpperCase(), wide = size === "wide";
     var layK = function (k) { return function (col) {
       if (wide) { col.chrome("GAMEDAY", 190 * k); col.gap(18 * k); } /* 16:9 is short: one line buys the height for bigger type below */
@@ -1198,40 +1198,10 @@
     return html;
   }
 
-  // Brier Stats (the live basketball scorebook) copies a game's quarter scores, final and top scorers as one line of JSON.
-  // Pasting it here fills this game in one save, so nobody retypes numbers from the scorer's table.
+  // Where a game's scores come from (the book, or typed in when nobody scored it).
   function brierHTML(g, id, ro) {
     return '<section class="bs"><div class="status">' + (g._book ? "Scores, quarter by quarter, and the top scorers come straight from the book in Brier Stats. Fix them there (Scorer screen) and they change here."
       : "Nobody has scored this game in Brier Stats" + (g.date <= todayISO() ? "" : " yet") + ". If it gets scored there, the scores fill in on their own; if not, type them here.") + "</div></section>";
-    var msg = state.bsMsg[g.id] ? '<span class="status">' + esc(state.bsMsg[g.id]) + "</span>" : "";
-    if (!state.bsOpen[g.id]) return '<section class="bs"><div class="actions"><button type="button" class="btn small" data-bsopen="' + id + '"' + ro + ">Paste from Brier Stats</button>" + msg + "</div></section>";
-    return '<section class="bs"><div class="field"><label for="bs-' + id + '">From Brier Stats <span class="hint">(tap Send to Scorebook there, then Copy)</span></label>' +
-      '<textarea id="bs-' + id + '" data-f="bs" rows="3" placeholder="Paste here"' + ro + ">" + esc(draftVal(g, "bs", "")) + "</textarea></div>" +
-      '<div class="actions"><button type="button" class="btn primary" data-bsfill="' + id + '"' + ro + '>Fill it in</button><button type="button" class="btn small" data-bsopen="' + id + '">Cancel</button>' + msg + "</div></section>";
-  }
-  function fillFromBrier(id, btn) {
-    if (!db) return;
-    var say = function (m) { state.bsMsg[id] = m; render(); };
-    var raw = ((state.drafts[id] || {}).bs || "").trim(), p = null;
-    try { p = JSON.parse(raw); } catch (e) {}
-    if (!p || p.source !== "brier-stats" || typeof p.periods !== "object" || !p.periods) { say("That isn't what Brier Stats copies. In Brier Stats tap Send to Scorebook, then Copy, then paste here."); return; }
-    if (p.id !== id && !(PRACTICE && p.id === "practice")) { say("That's " + (p.team || "") + " vs " + (p.opponent || "another team") + (p.date ? " on " + shortDate(p.date) : "") + ", not this game. Open that game here and paste it there."); return; }
-    var patch = {}, per = {}, got = [];
-    PERIODS.forEach(function (k) { var x = p.periods[k.k]; if (x && isNum(x.gb) && isNum(x.opp)) { per[k.k] = { gb: x.gb, opp: x.opp }; got.push(k.k.toUpperCase()); } });
-    if (got.length) patch.periods = per;
-    if (p.final) {
-      if (!isNum(p.gb) || !isNum(p.opp) || p.gb === p.opp) { say("The final in that copy doesn't look right. Check it in Brier Stats."); return; }
-      patch.gb = p.gb; patch.opp = p.opp; patch.top = String(p.top || ""); patch.updated_at = new Date().toISOString();
-    } else if (typeof p.live_note === "string" && p.live_note) patch.live_note = p.live_note;
-    if (!Object.keys(patch).length) { say("Nothing to fill in yet: no quarter is over in Brier Stats."); return; }
-    btn.disabled = true; say("Saving…");
-    db.doc("games/" + id).update(patch).then(function () {
-      var d = state.drafts[id] || {};
-      Object.keys(d).forEach(function (k) { if (k === "bs" || k === "gb" || k === "opp" || k === "top" || k === "live_note" || /^p:/.test(k)) delete d[k]; });
-      if (per.ot1) state.showOT[id] = true;
-      state.bsOpen[id] = false;
-      say("Filled in from Brier Stats: " + (got.length ? got.join(", ") : "") + (p.final ? (got.length ? " and " : "") + "the final" : "") + ". Captions are below.");
-    }).catch(function (e) { btn.disabled = false; state.bsMsg[id] = ""; handleWriteError(e, "pst-" + id); });
   }
 
   var PLAT = [["x", "X"], ["ig", "Instagram"], ["fb", "Facebook"], ["tt", "TikTok"]];
@@ -1551,8 +1521,6 @@
       try { navigator.clipboard.writeText(txt).then(done, fallback); } catch (e) { fallback(); }
       return;
     }
-    if (t.dataset.bsopen) { var bid = t.dataset.bsopen; state.bsOpen[bid] = !state.bsOpen[bid]; state.bsMsg[bid] = ""; render(); var ta = $("bs-" + bid); if (ta) ta.focus(); return; }
-    if (t.dataset.bsfill) { fillFromBrier(t.dataset.bsfill, t); return; }
     if (t.dataset.gsize) { state.gfxSize = t.dataset.gsize; try { localStorage.setItem("scorebook.gfxSize2", state.gfxSize); } catch (e) {} render(); return; }
     if (t.dataset.gside) { saveGfxOpt(t.dataset.gkind, t.dataset.gids.split(","), "side", t.dataset.gside); return; }
     if (t.dataset.gdl) { downloadGfx(t); return; }

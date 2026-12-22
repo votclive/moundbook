@@ -10,7 +10,7 @@ You need Node 20 or newer and Java 11 or newer on the computer (the Java is for 
     npm install
     npm test
 
-`npm test` runs three things: the database-rules tests plus the game-night smoke test (a stat keeper starts a game, logs stats, and a fan's live page receives every update), the Brier Stats app tests, and the two Python checks. Every line should say ok. Any "not ok" means something is wrong: don't merge.
+`npm test` runs three things: the database-rules tests plus the game-night smoke test (a stat keeper starts a game, logs stats, and a fan's live page receives every update), the app tests (Mound Book's, and `brier-stats.test.mjs`: the official score, neutral sites, second-chance points and points off turnovers), and the two Python checks. Every line should say ok. Any "not ok" means something is wrong: don't merge.
 
 ## It cannot touch the real project
 

@@ -5,7 +5,7 @@
 <!-- The page's lock: the only script that may run is the one in this file (named by the SHA-256 of its text) and files
      from this folder (fb.js). Text that turns up in the page from a roster, a game or the cloud can never run as code.
      After ANY edit to the script, run "python3 hoops/stamp.py hoops": with a stale hash the browser runs nothing. -->
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-+83MtE2twGGM0vLCJwXLA9Yd4UHLLwK3CWWCD3vE3gk='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-8fEkZTd7fZZZENgwFuouZQN+aYKLKHR+Jy0Roi4JBl4='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#094A28">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -954,7 +954,7 @@ td .face{width:24px;height:24px;margin:-5px 7px -4px 0}
    truth and the cloud is only a pipe, so scoring never waits on signal. Mirrors Mound Book's design and shares its Firebase project.
    Every number on every screen is computed by replaying the game's play list, so a correction anywhere fixes everything. */
 { const n = document.getElementById("nostart"); if(n) n.remove(); }   // the script is running: see #nostart
-const BS_VERSION = "0.41.0";
+const BS_VERSION = "0.41.1";
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const rid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -2077,7 +2077,7 @@ function undo(){
     if(e.t === "POSS" && e.auto){ e.v = true; e.ed = Date.now(); auto = true; continue; }
     // A sub (out + in, or a whole swap) or a lineup batch undoes as one.
     const grp = e.grp ? g.ev.filter(x => x.grp === e.grp && !x.v) : [e], ed = Date.now();
-    grp.forEach(x => { x.v = true; x.ed = ed; }); ui.fu = [];
+    grp.forEach(x => { x.v = true; x.ed = ed; }); ui.fu = []; ui.sp = ui.simple && SPQ.get(e.id) || null; ui.spG = g.id;
     // Nothing real left (an accidental tap during warmups): back to pregame, so the PA's script and the fan page are too.
     // Its roster copy goes too, so roster changes before the real tip still make it in (unless it has tonight-only changes).
     // A called-off game an accidental tap brought back is called off again. A copy kept for tonight-only changes stays
@@ -2822,6 +2822,25 @@ function flowOf(R){
   }
   return out;
 }
+// Where each shot and free throw came from, for the box score's extras and the Stats tab alike: play -> {to, sec}. A
+// turnover hands the other team a trip off a turnover (to: the turnover and its steal), and an offensive rebound makes the
+// rest of the trip a second chance (sec). A trip is over once the other team has the ball, however it ended (nothing says
+// so after a made free throw), at a horn, and after the team's own points but for the same shooter's free throw (and: whose).
+// The book's dead-ball rebound on a missed free throw with more to come is no second chance. The Trips count (tripsOf)
+// goes by the same rules. stl: turnover id -> its steal; from: steal id -> its turnover.
+function cameFrom(plays, stl = new Map(), from = new Map()){
+  const out = new Map(), P = plays.filter(p => !p.void), st = {}, end = tm => { st[tm] = {to:null, sec:false, and:null}; }; end("us"); end("them");
+  P.forEach((p, i) => { const e = p.e, tm = e.tm, o = OTHER(tm), t = e.t, nx = (P[i + 1] || {}).e;
+    if(t === "PER"){ end("us"); end("them"); return; }
+    if(!["FG", "FT", "REB", "STL", "TO", "JUMP"].includes(t)) return;
+    const had = st[o].to, and = st[tm].and; end(o);
+    if(and !== null && t !== "REB" && !(t === "FT" && (e.pid || "") === and)) end(tm);
+    if(t === "FG" || t === "FT"){ out.set(p, {to:st[tm].to, sec:st[tm].sec}); st[tm].and = e.m ? e.pid || "" : null; }
+    else if(t === "REB" && e.o){ st[tm].and = null; if(!(e.auto === "dead" && nx && nx.t === "FT" && nx.tm === tm)) st[tm].sec = true; }
+    else if(t === "STL") st[tm] = {to:{stl:e, to:from.get(e.id) || (st[tm].to && st[tm].to.to) || null}, sec:false, and:null};
+    else if(t === "TO"){ end(tm); st[o].to = {to:e, stl:stl.get(e.id) || (had && had.stl) || null}; } });
+  return out;
+}
 // Bench points, second-chance points, points off turnovers, points in the paint and each team's best run (the most points
 // in a row with none against). Bench needs the starting five on the desk; paint points need shot spots (spots: baskets
 // with a spot, baskets).
@@ -2830,18 +2849,11 @@ function extrasOf(g, R){
   const out = {bench:{us:0, them:0}, second:{us:0, them:0}, offTo:{us:0, them:0}, lu:{us:false, them:false}, paint:{us:0, them:0}, spots:{us:[0, 0], them:[0, 0]}, br:{us:0, them:0}};
   const start = {us:new Set(bookFive(g, "us")), them:new Set(bookFive(g, "them"))};
   out.lu = {us:start.us.size === 5, them:start.them.size === 5};
-  const st = {us:{sec:false, to:false}, them:{sec:false, to:false}}, end = tm => { st[tm].sec = false; st[tm].to = false; };
-  for(const p of R.plays){ if(p.void) continue; const e = p.e, tm = e.tm, o = OTHER(tm);
-    switch(e.t){
-      case "REB": if(e.o) st[tm].sec = true; else end(o); break;
-      case "STL": end(o); st[tm].to = true; break;
-      case "TO": end(tm); st[o].to = true; break;
-      case "PER": end("us"); end("them"); break;
-      case "FG": case "FT": if(e.m){ const n = e.t === "FG" ? e.p : 1;
-        if(st[tm].sec) out.second[tm] += n; if(st[tm].to) out.offTo[tm] += n;
-        if(e.pid && out.lu[tm] && !start[tm].has(e.pid)) out.bench[tm] += n;
-        if(e.t === "FG"){ out.spots[tm][1]++; if(e.x != null){ out.spots[tm][0]++; if(inPaint(e)) out.paint[tm] += n; } end(tm); } } break;
-    }
+  const cf = cameFrom(R.plays);
+  for(const p of R.plays){ if(p.void) continue; const e = p.e, tm = e.tm; if((e.t !== "FG" && e.t !== "FT") || !e.m) continue;
+    const n = e.t === "FG" ? e.p : 1, c = cf.get(p); if(c.sec) out.second[tm] += n; if(c.to) out.offTo[tm] += n;
+    if(e.pid && out.lu[tm] && !start[tm].has(e.pid)) out.bench[tm] += n;
+    if(e.t === "FG"){ out.spots[tm][1]++; if(e.x != null){ out.spots[tm][0]++; if(inPaint(e)) out.paint[tm] += n; } }
   }
   let prev = {us:0, them:0}, run = {tm:null, n:0};
   for(const p of R.plays){ if(p.void || !p.scored) continue; const tm = p.sc.us !== prev.us ? "us" : "them", n = p.sc[tm] - prev[tm];
@@ -2900,10 +2912,12 @@ function lastAtOf(g){ for(let i = g.ev.length - 1; i >= 0; i--) if(!g.ev[i].v) r
 // W or L, or "" while undecided. A forfeit ruling wins over the score; player stats still come from the plays.
 // W or L, counting a game that's over by the horns before the Final tap.
 const wlNow = g => result(g) || (replay(g).sc.us > replay(g).sc.them ? "W" : "L");
-function result(g){ if(!g || g.deleted || g.practice || g.scrim) return ""; if(g.forfeit === "W" || g.forfeit === "L") return g.forfeit; if(!gameOver(g)) return ""; const R = replay(g); return R.sc.us > R.sc.them ? "W" : "L"; }
+// A result goes by the official final (pubScore), so a difference a scorer accepted at the sign-off (the paper book has a
+// basket the table never saw) can't turn a win into a loss on our record while the fan page says we won.
+function result(g){ if(!g || g.deleted || g.practice || g.scrim) return ""; if(g.forfeit === "W" || g.forfeit === "L") return g.forfeit; if(!gameOver(g)) return ""; const sc = pubScore(g, replay(g)); return sc.us > sc.them ? "W" : "L"; }
 function resultWords(g){ const r = result(g);
-  if(g && g.scrim && !g.deleted && gameOver(g)){ const R = replay(g); return `Scrimmage ${R.sc.us}-${R.sc.them}`; }   // no W or L: it isn't on the record
-  if(!r) return ""; if(!g.ev.some(e => !e.v && !PREGAME(e))) return r + " (forfeit)"; const R = replay(g); return r + " " + R.sc.us + "-" + R.sc.them + (g.forfeit ? " (forfeit)" : ""); }
+  if(g && g.scrim && !g.deleted && gameOver(g)){ const sc = pubScore(g, replay(g)); return `Scrimmage ${sc.us}-${sc.them}`; }   // no W or L: it isn't on the record
+  if(!r) return ""; if(!g.ev.some(e => !e.v && !PREGAME(e))) return r + " (forfeit)"; const sc = pubScore(g, replay(g)); return r + " " + sc.us + "-" + sc.them + (g.forfeit ? " (forfeit)" : ""); }
 const OFF_WORDS = {ppd:"Postponed", cxl:"Cancelled"};
 // Record going into (or out of) this game, and the last time we played them.
 // The record the screens show next to our name, by the same rule as the PA's final read: the record typed under Prep
@@ -4900,11 +4914,11 @@ function allGamesCsv(team){
   const rows = [["game_id","date","opponent","home_away","result","team_score","opp_score","num","name","pts","fgm","fga","tpm","tpa","ftm","fta","oreb","dreb","reb","ast","stl","blk","to","pf","tech","plus_minus"]];
   for(const g of seasonGames(team)){
     // +/- only from games with subs tapped, the way the box score shows it.
-    const R = replay(g), pm = R.plays.some(p => !p.void && p.e.t === "IN"), res = result(g) + (g.forfeit ? " (forfeit)" : "");
+    const R = replay(g), pm = R.plays.some(p => !p.void && p.e.t === "IN"), res = result(g) + (g.forfeit ? " (forfeit)" : ""), sc = pubScore(g, R);
     const who = pid => player(g, "us", pid) || ((S.teams[team] || {}).roster || []).find(x => x.pid === pid) || {num:"", name:""};
     const ps = sortRoster(Object.entries(R.box.us).filter(([, ln]) => ln.gp).map(([pid, ln]) => ({...who(pid), ln})));
     for(const p of ps){ const ln = p.ln;
-      rows.push([g.id, g.date, g.opp, g.ha, res, R.sc.us, R.sc.them, p.num, p.name || "", ln.pts, ln.fgm, ln.po ? "" : ln.fga, ln.tpm, ln.po ? "" : ln.tpa, ln.ftm, ln.po ? "" : ln.fta, ln.oreb, ln.dreb, ln.oreb + ln.dreb, ln.ast, ln.stl, ln.blk, ln.to, ln.pf, ln.tf, pm ? ln.pm : ""]); }
+      rows.push([g.id, g.date, g.opp, g.ha, res, sc.us, sc.them, p.num, p.name || "", ln.pts, ln.fgm, ln.po ? "" : ln.fga, ln.tpm, ln.po ? "" : ln.tpa, ln.ftm, ln.po ? "" : ln.fta, ln.oreb, ln.dreb, ln.oreb + ln.dreb, ln.ast, ln.stl, ln.blk, ln.to, ln.pf, ln.tf, pm ? ln.pm : ""]); }
   }
   return rows.map(r => r.map(q).join(",")).join("\n") + "\n";
 }
@@ -5339,7 +5353,7 @@ function digOf(g, orig){
   }
   const ck = real >= 10 && clk / real >= .9, M = ck ? clockStats(g, R) : null, lq = Math.max(1, lastQ(R));
   const T = {us:totalsOf(R, "us"), them:totalsOf(R, "them")};
-  return {g:orig, gv:g, R, sc:orig === g ? R.sc : replay(orig).sc, P, ck, M:M && M.show ? M : null, Q, lq, end:start(lq + 1), start, T, ast, blk, stl, subs, five:bookFive(g, "us"), res:result(orig)};
+  return {g:orig, gv:g, R, sc:pubScore(orig, orig === g ? R : replay(orig)), P, ck, M:M && M.show ? M : null, Q, lq, end:start(lq + 1), start, T, ast, blk, stl, subs, five:bookFive(g, "us"), res:result(orig)};
 }
 // Days off before each game of a season (b2b: the day after the last one, "1": one day between, "2+": more, or the first).
 function restMap(all){ const m = new Map(); let last = null;
@@ -5397,28 +5411,24 @@ const ptsOf = ss => ss.reduce((a, s) => a + (s.e.m ? s.e.p : 0), 0);
 // A small SVG chart frame: w x h with a left gutter for labels.
 const svgOpen = (w, h, lbl) => `<svg class="stchart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(lbl)}" preserveAspectRatio="xMinYMin meet">`;
 /* ---- Possessions, free throw trips and clutch time (shared by several views) ---- */
-// One pass over a game's plays that follows each team's possession the way the box score's extras do: a turnover hands
-// the other team a possession "off a turnover" (a live one when it was a steal), an offensive rebound makes the rest of
-// it "second chance", and a basket, the other team's rebound or a horn ends it. Every field goal tried gets where it came
-// from (second chance, a putback: the rebounder's own shot right after, transition: within 7 seconds of the game clock
+// One pass over a game's plays, with where each shot came from by the same count as the box score's extras (cameFrom).
+// Every field goal tried gets it (second chance, a putback: the rebounder's own shot right after, transition: within 7 seconds of the game clock
 // after the team's steal or defensive rebound), and every point gets the turnover it came off.
 const IGN = new Set(["IN", "OUT", "TMO", "NOTE", "POSS", "TIP", "JUMP"]);
 function chainOf(d){
   if(d.chain) return d.chain;
   const stlTo = new Map(); for(const [toId, s] of d.stl) stlTo.set(s.id, d.P.find(p => p.e.id === toId).e);
-  const st = {us:{to:null, sec:false}, them:{to:null, sec:false}}, end = tm => { st[tm] = {to:null, sec:false}; }, gain = {us:null, them:null};
-  const pts = [], fga = []; let prev = null;
-  for(const p of d.P){ const e = p.e, tm = e.tm, o = tm ? OTHER(tm) : null;
+  const cf = cameFrom(d.P, d.stl, stlTo), gain = {us:null, them:null}, pts = [], fga = []; let prev = null;
+  for(const p of d.P){ const e = p.e, tm = e.tm, c = cf.get(p);
     if(IGN.has(e.t)) continue;
     switch(e.t){
-      case "REB": if(e.o) st[tm].sec = true; else { end(o); gain[tm] = {el:p.el, q:p.q}; } break;
-      case "STL": end(o); st[tm] = {to:{stl:e, to:stlTo.get(e.id) || (st[tm].to && st[tm].to.to) || null}, sec:false}; gain[tm] = {el:p.el, q:p.q}; break;
-      case "TO": end(tm); st[o] = {to:{to:e, stl:d.stl.get(e.id) || (st[o].to && st[o].to.stl) || null}, sec:false}; break;
-      case "PER": end("us"); end("them"); gain.us = gain.them = null; break;
+      case "REB": if(!e.o) gain[tm] = {el:p.el, q:p.q}; break;
+      case "STL": gain[tm] = {el:p.el, q:p.q}; break;
+      case "PER": gain.us = gain.them = null; break;
       case "FG": { const g0 = gain[tm], tr = p.el != null && g0 && g0.q === p.q && g0.el != null && p.el - g0.el <= 7;
-        fga.push({p, e, tm, sec:st[tm].sec, put:!!(prev && prev.t === "REB" && prev.o && prev.tm === tm && e.pid && prev.pid === e.pid), tr, to:st[tm].to});
-        if(e.m){ pts.push({p, e, tm, n:e.p, to:st[tm].to, sec:st[tm].sec}); end(tm); end(o); } gain[tm] = null; break; }
-      case "FT": if(e.m){ pts.push({p, e, tm, n:1, to:st[tm].to, sec:st[tm].sec}); end(o); } break;
+        fga.push({p, e, tm, sec:c.sec, put:!!(prev && prev.t === "REB" && prev.o && prev.tm === tm && e.pid && prev.pid === e.pid), tr, to:c.to});
+        if(e.m) pts.push({p, e, tm, n:e.p, to:c.to, sec:c.sec}); gain[tm] = null; break; }
+      case "FT": if(e.m) pts.push({p, e, tm, n:1, to:c.to, sec:c.sec}); break;
     }
     prev = e;
   }
@@ -5963,7 +5973,7 @@ function districtCard(team){
   if(!gs.length) return "";
   const by = new Map(); let w = 0, l = 0;
   for(const g of gs){ const k = okey(g.opp), o = by.get(k) || {name:g.opp, res:[], left:[]}; by.set(k, o); const r = result(g);
-    if(r){ const sc = replay(g).sc; o.res.push(r + " " + sc.us + "-" + sc.them); if(r === "W") w++; else l++; } else if(!g.off && !gameOver(g)) o.left.push(g); }
+    if(r){ const sc = pubScore(g, replay(g)); o.res.push(r + " " + sc.us + "-" + sc.them); if(r === "W") w++; else l++; } else if(!g.off && !gameOver(g)) o.left.push(g); }
   const left = gs.filter(g => !result(g) && !g.off && !gameOver(g));
   return `<div class="stblk"><div class="kicker">District · ${w}-${l}${left.length ? ` · ${left.length} left` : ""}</div><div class="scroll-x"><table class="pin"><tr><th class="l">Opponent</th><th class="l">Results</th><th class="l">Still to play</th></tr>
     ${[...by.values()].sort((a, b) => a.name.localeCompare(b.name)).map(o => `<tr><td class="l">${esc(o.name)}</td><td class="l">${esc(o.res.join(", ") || "–")}</td><td class="l">${esc(o.left.map(g => fmtDate(g.date) + (g.ha === "Away" ? " (away)" : "")).join(", ") || "–")}</td></tr>`).join("")}</table></div>
@@ -6801,7 +6811,7 @@ function scorebookPayload(g, pub){
   const keep = top.filter((x, i) => i < 3 || x.pts >= 10).slice(0, 5);
   const sid = g.practice ? "practice" : sbId(g);
   return {source:"brier-stats", v:1, id:sid, ...(sid !== g.id && !g.practice ? {alt_id:g.id} : {}), date:g.date, team:g.team === "girls" ? "Girls" : "Boys", opponent:g.opp,
-    final, gb: final ? R.sc.us : null, opp: final ? R.sc.them : null, periods, forfeit:ff,
+    final, gb: final ? pubScore(g, R).us : null, opp: final ? pubScore(g, R).them : null, periods, forfeit:ff,
     top: keep.map(x => pShort(x.p) + " " + x.pts).join(", "),
     live_note: final || ff || g.status !== "live" ? "" : keep.slice(0, 2).map((x, i) => pShort(x.p) + (i ? " " : " has ") + x.pts).join(", ")};
 }
@@ -7356,7 +7366,7 @@ const Social = (() => {
     for(const g of Object.values(S.games || {})){
       if(!postable(g)) continue;
       const o = cleanGame(over[g.id]), played = !g.forfeit && (g.ev || []).some(e => !e.v && !PREGAME(e));
-      const x = {date:g.date, time:g.time || "", team:g.team === "girls" ? "Girls" : "Boys", level:"Varsity", opponent:g.opp || "Opponent", home_away:g.ha === "Away" ? "Away" : "Home",
+      const x = {date:g.date, time:g.time || "", team:g.team === "girls" ? "Girls" : "Boys", level:"Varsity", opponent:g.opp || "Opponent", home_away:g.ha === "Away" || g.ha === "Neutral" ? g.ha : "Home", site:typeof g.site === "string" ? g.site.trim() : "",
         district:!!g.district, event:g.event || "", gb:null, opp:null, top:"", note:"", live_note:"", periods:{}, posted:{}, ...o, _book:played};
       if(played){ const p = scorebookPayload(g, true); x.periods = p.periods; x.gb = p.final ? p.gb : null; x.opp = p.final ? p.opp : null; x.top = p.top; if(!o.live_note) x.live_note = p.live_note; }
       // The starting five: the book's once the scorer has them, else the PA's picks (startersOf), unless Social saved its own.
@@ -7532,12 +7542,13 @@ function pubSnap(g0){
     brd:Board.pub(g0), bon:S.settings.bonus, rv:fin ? reviewOf(g0) : "", upd:Date.now()};
 }
 // The score the public sees at the final: the official one once a scorer signs off (an accepted difference keeps the paper
-// book's), the board's last score while it's under review (what everyone in the gym saw), otherwise the book's.
+// book's), the board's last score while it's under review (what everyone in the gym saw), otherwise the book's. A board
+// left tied hadn't caught up with the last basket (no game ends that way): the book's.
 function pubScore(g, R){
   if(g.status !== "final") return R.sc;
   const rv = g.rv || {};
   if(rv.s === "done" && Number.isInteger(rv.us) && Number.isInteger(rv.them)) return {us:rv.us, them:rv.them};
-  if(rv.s === "open" && g.bfin && Number.isInteger(g.bfin.us) && Number.isInteger(g.bfin.them)) return {us:g.bfin.us, them:g.bfin.them};
+  if(rv.s === "open" && g.bfin && Number.isInteger(g.bfin.us) && Number.isInteger(g.bfin.them) && g.bfin.us !== g.bfin.them) return {us:g.bfin.us, them:g.bfin.them};
   return R.sc;
 }
 // What the score bug needs (hoopsPublic/_bug): the teams, the score, the period, fouls, the bonus, timeouts and the arrow.
@@ -7712,9 +7723,10 @@ function gbPdf(g, o, logo, art, tight = 0){
   const ink = tm => { const k = teamInk(g, tm); return {fill:hx(k.fill), ink:hx(k.ink), line:hx(k.line)}; };
   const pale = v => contrast(hx(v), "#FFFFFF") < 1.5;
   const stage = fin ? "Final" + (lq > Q ? (lq - Q > 1 ? ` (${lq - Q}OT)` : " (OT)") : "") : R.brk ? ({HALFTIME:"Halftime", "END REG":"End of regulation"}[nowLabel(g, R)] || "End of " + perLabel(g, R.q - 1)) : perLabel(g, R.q) + " in progress";
-  const title = `Game Book: ${school(ha.away)} at ${school(ha.home)}, ${g.date}`, D = pdfDoc(title), L = 36, RT = 576, GREEN = "#094A28", SOFT = bw ? .4 : "#BFD6C7";
+  const neu = g.ha === "Neutral", at = neu ? "vs" : "at", F = pubScore(g, R), off = F.us !== R.sc.us || F.them !== R.sc.them;
+  const title = `Game Book: ${school(ha.away)} ${at} ${school(ha.home)}, ${g.date}`, D = pdfDoc(title), L = 36, RT = 576, GREEN = "#094A28", SOFT = bw ? .4 : "#BFD6C7";
   D.bw = bw;
-  const short = `${school(ha.away)} ${R.sc[ha.away]}, ${school(ha.home)} ${R.sc[ha.home]} · ${fmtDate(g.date)} · ${stage}`, stripe = ink("them").fill;
+  const short = `${school(ha.away)} ${F[ha.away]}, ${school(ha.home)} ${F[ha.home]} · ${fmtDate(g.date)} · ${stage}`, stripe = ink("them").fill;
   let y = 0;
   const newPage = () => { D.page();
     if(bw){ D.text(L, 28, "GAME BOOK", {sz:10, b:true, tz:85}); D.text(RT, 28, short, {sz:8.5, al:"r", fit:420}); D.line(L, 34, RT, 34, 1.2); }
@@ -7753,9 +7765,9 @@ function gbPdf(g, o, logo, art, tight = 0){
   const tx = logo ? L + 96 : L, W1 = bw ? 0 : "#FFFFFF";
   D.text(tx, 34, `${g.team === "girls" ? "Girls" : "Boys"} varsity basketball · Game Book`.toUpperCase(), {sz:8.5, b:true, c:SOFT});
   D.text(RT, 34, stage.toUpperCase(), {sz:8.5, b:true, c:SOFT, al:"r"});
-  const big = `${school(ha.away)} ${R.sc[ha.away]}  ·  ${school(ha.home)} ${R.sc[ha.home]}`.toUpperCase();
+  const big = `${school(ha.away)} ${F[ha.away]}  ·  ${school(ha.home)} ${F[ha.home]}`.toUpperCase();
   D.text(tx, 70, big, {sz:30, b:true, tz:82, c:W1, fit:RT - tx});
-  D.text(tx, 92, [fmtDate(g.date) + ", " + g.date.slice(0, 4), fmtTime(g.time), "at " + school(ha.home), g.district ? "District" : "", g.event].filter(Boolean).join(" · "), {sz:9.5, c:bw ? .25 : "#E4EFE8", fit:RT - tx});
+  D.text(tx, 92, [fmtDate(g.date) + ", " + g.date.slice(0, 4), fmtTime(g.time), neu ? String(g.site || "").trim() || "Neutral site" : "at " + school(ha.home), g.district ? "District" : "", g.event].filter(Boolean).join(" · "), {sz:9.5, c:bw ? .25 : "#E4EFE8", fit:RT - tx});
   y = 140;
   {
     const per = Array.from({length:lq}, (_, i) => i + 1), cw = 27, nw = 150, x1 = L + nw + cw * (lq + 1), c = i => L + nw + cw * i + cw / 2;
@@ -7781,6 +7793,7 @@ function gbPdf(g, o, logo, art, tight = 0){
     y = Math.max(y, ly) + 4;
     // Kevin (0.26.0): the game's facts, as a college book's header has them: where, how many came, who worked it, technicals.
     const fx = gbFacts(g, R, ab); if(fx){ y += 13; D.text(L, y, fx, {sz:8.5, g:.25, fit:RT - L}); y += 3; }
+    if(off){ y += 12; D.text(L, y, `The score at the top is the official final. The plays in this book add up to ${school(ha.away)} ${R.sc[ha.away]}, ${school(ha.home)} ${R.sc[ha.home]}.`, {sz:8.5, g:.25, fit:RT - L}); y += 3; }
   }
 
   /* ---- box scores ---- */
@@ -7958,7 +7971,7 @@ function gbPdf(g, o, logo, art, tight = 0){
   const made = new Date().toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"}); let pages = 0;
   D.each((i, n) => { pages = n; D.text(L, 772, `Brier Stats · Game Book · ${short} · made ${made}`, {sz:6.8, g:.45, fit:440}); D.text(RT, 772, `Page ${i + 1} of ${n}`, {sz:6.8, g:.45, al:"r"}); });
   const parts = GB_PARTS.filter(([k]) => any(k)).length, kind = parts === GB_PARTS.length ? "game book" : "stats";
-  const name = `${g.date} ${school(ha.away)} at ${school(ha.home)} ${kind}${bw ? " (BW)" : ""}${fin ? "" : " (" + stage + ")"}.pdf`.replace(/[\\/:*?"<>|]+/g, "-");
+  const name = `${g.date} ${school(ha.away)} ${at} ${school(ha.home)} ${kind}${bw ? " (BW)" : ""}${fin ? "" : " (" + stage + ")"}.pdf`.replace(/[\\/:*?"<>|]+/g, "-");
   return {bytes:D.bytes(), name, title, pages};
 }
 // Before the final, a max2 print (Basic B/W) tightens step by step until it's two pages (Kevin: the halftime box score).
@@ -8516,6 +8529,7 @@ function spCheck(g, R){
     ${bad.length ? bad.map(x => `<div class="flag bad" style="margin:4px 0">${esc(x)}</div>`).join("") : `<div class="flag ok" style="margin:0">Looks like a real game so far.</div>`}</div>`;
 }
 function viewSimple(g){
+  spFresh(g);
   const R = replay(g), edit = canEdit(g) && g.status !== "final", s = ui.sp, nm = tm => esc(tmName(g, tm)), Q = g.quarters || 4;
   const big = (v, l, tm, x = "") => `<button class="btn spb${x}" data-act="sp" data-v="${v}"${tm ? ` data-tm="${tm}"` : ""} ${edit ? "" : "disabled"}>${l}</button>`;
   let body = "";
@@ -8543,12 +8557,19 @@ function viewSimple(g){
     <div class="row no-print"><button class="btn" data-act="undo" ${edit ? "" : "disabled"}>Undo</button><button class="btn" data-act="simpleoff">Full scorer</button></div></div>
     <div class="spwrap"><div class="card spmain">${body}</div><div class="spside">${spCheck(g, R)}<div class="card"><h3>Last plays</h3>${playList(g, R, 6, false, null, false)}</div></div></div></div>`;
 }
+// SPQ: the question each play answered, so Undo asks that one again. Left on the next one, a steal could be put on a
+// turnover that's gone, or free throw 1 of 2 never asked again.
+const SPQ = new Map();
+function spRec(e){ const s = ui.sp, x = rec(e); if(x && s) SPQ.set(x.id, s); return x; }
+// The question on screen goes when another game is open, or when the play it's about is gone.
+function spFresh(g){ const s = ui.sp; if(s && (ui.spG !== g.id || (s.ref && !g.ev.some(x => x.id === s.ref && !x.v)))) ui.sp = null; }
 function spSaid(g, e){ if(!e) return; toast(playText(g, e).replace(/<[^>]+>/g, ""), 4000); $("#toast").insertAdjacentHTML("beforeend", ` <button class="btn sm" data-act="undo">Undo</button>`); }
 function spAct(g, d){
+  spFresh(g);
   const s = ui.sp, v = d.v, tm = d.tm === "them" ? "them" : d.tm === "us" ? "us" : null, pid = d.pid || null, R = replay(g);
   if(v === "back"){ ui.sp = null; render(); return; }
   if(!canEdit(g) || g.status === "final") return;
-  const go = x => { ui.sp = x; render(); };
+  const go = x => { ui.sp = x; ui.spG = g.id; render(); };
   switch(v){
     case "shot": if(tm) go({k:"spot", tm}); return;
     case "nospot": if(s && s.k === "spot") go({k:"mm", tm:s.tm, p:d.p === "3" ? 3 : 2, x:null, y:null}); return;
@@ -8556,26 +8577,26 @@ function spAct(g, d){
     case "ft": if(tm) go({k:"ftn", tm}); return;
     case "ftn": { const n = +d.n; if(s && s.k === "ftn" && [1, 2, 3].includes(n)) go(s.pid !== undefined ? {k:"ftm", tm:s.tm, pid:s.pid, n, i:1} : {k:"who", tm:s.tm, act:"ft", n}); return; }
     case "ftn0": go(null); return;
-    case "ftmade": case "ftmiss": { if(!s || s.k !== "ftm") return; const m = v === "ftmade", e = rec({tm:s.tm, pid:s.pid, t:"FT", m}); if(!e) return; spSaid(g, e);
+    case "ftmade": case "ftmiss": { if(!s || s.k !== "ftm") return; const m = v === "ftmade", e = spRec({tm:s.tm, pid:s.pid, t:"FT", m}); if(!e) return; spSaid(g, e);
       go(s.i < s.n ? {...s, i:s.i + 1} : m ? null : {k:"reb", miss:s.tm, ref:e.id}); return; }
     case "to": if(tm) go({k:"who", tm, act:"to"}); return;
     case "pf": if(tm) go({k:"who", tm, act:"pf"}); return;
     case "tmo": { if(!tm) return; const l = toLeft(g, R, tm), len = l[60] > 0 ? 60 : l[30] > 0 ? 30 : 0; if(!len){ toast(tmName(g, tm) + " has no timeouts left."); return; }
-      const e = rec({tm, pid:null, t:"TMO", len}); if(e){ spSaid(g, e); go(null); } return; }
+      const e = spRec({tm, pid:null, t:"TMO", len}); if(e){ spSaid(g, e); go(null); } return; }
     case "poss": { const o = spOpen(g, R); if(!o){ toast("Got it. Next trip."); return; } go({k:"why", tm:o.tm, why:o.why}); return; }
     case "per": go({k:"per"}); return;
     case "peryes": ui.sp = null; endPeriod(); render(); return;
     case "pick": { if(!s || !tm) return;
       if(s.k === "who" && tm === s.tm){
-        if(s.act === "fg"){ const e = rec({tm, pid, t:"FG", p:s.p, m:s.m, ...(s.x != null ? {x:s.x, y:s.y} : {})}); if(!e) return; spSaid(g, e);
+        if(s.act === "fg"){ const e = spRec({tm, pid, t:"FG", p:s.p, m:s.m, ...(s.x != null ? {x:s.x, y:s.y} : {})}); if(!e) return; spSaid(g, e);
           go(s.m ? (tm === "us" && pid ? {k:"ast", ref:e.id, shooter:pid} : null) : {k:"reb", miss:tm, ref:e.id}); return; }
         if(s.act === "ft"){ go({k:"ftm", tm, pid, n:s.n, i:1}); return; }
-        if(s.act === "to"){ const e = rec({tm, pid, t:"TO"}); if(!e) return; spSaid(g, e); go({k:"stl", tm:OTHER(tm), ref:e.id}); return; }
-        if(s.act === "pf"){ const e = rec({tm, pid, t:"PF"}); if(!e) return; spSaid(g, e); go({k:"ftn", tm:OTHER(tm), after:1}); return; }
+        if(s.act === "to"){ const e = spRec({tm, pid, t:"TO"}); if(!e) return; spSaid(g, e); go({k:"stl", tm:OTHER(tm), ref:e.id}); return; }
+        if(s.act === "pf"){ const e = spRec({tm, pid, t:"PF"}); if(!e) return; spSaid(g, e); go({k:"ftn", tm:OTHER(tm), after:1}); return; }
       }
-      if(s.k === "ast" && tm === "us"){ if(pid && pid !== s.shooter){ const e = rec({tm, pid, t:"AST", ref:s.ref}); spSaid(g, e); } go(null); return; }
-      if(s.k === "stl" && tm === s.tm){ if(pid){ const e = rec({tm, pid, t:"STL", ref:s.ref}); spSaid(g, e); } go(null); return; }
-      if(s.k === "reb"){ const m = g.ev.find(x => x.id === s.ref && !x.v); const e = rec({tm, pid, t:"REB", o:tm === s.miss, ...(m ? {ref:m.id} : {})}); spSaid(g, e); go(null); return; }
+      if(s.k === "ast" && tm === "us"){ if(pid && pid !== s.shooter){ const e = spRec({tm, pid, t:"AST", ref:s.ref}); spSaid(g, e); } go(null); return; }
+      if(s.k === "stl" && tm === s.tm){ if(pid){ const e = spRec({tm, pid, t:"STL", ref:s.ref}); spSaid(g, e); } go(null); return; }
+      if(s.k === "reb"){ const m = g.ev.find(x => x.id === s.ref && !x.v); const e = spRec({tm, pid, t:"REB", o:tm === s.miss, ...(m ? {ref:m.id} : {})}); spSaid(g, e); go(null); return; }
       return; }
   }
 }
@@ -9174,7 +9195,7 @@ document.addEventListener("click", async ev => {
     case "pm-alt": if(g && s && canEdit(g)){ const num = String(a.dataset.v || ""), sp = seasonP(g, s.pid);
       if(!sp || !kidNums(sp).includes(num)) break;
       const bad = numClash(roster(g, "us"), num, s.pid); if(bad){ toast(bad + " Change his number first.", 4000); break; }
-      closeSheet(); claim(g); altSwap(g, s.pid, num); break; }
+      closeSheet(); claim(g); altSwap(g, s.pid, num); } break;
     case "callup": if(g && canEdit(g) && g.status !== "final"){ const L = sortRoster(jvFor(g)); if(!L.length) break;
       openSheet({html:() => `<h3>Call up a JV player</h3><p class="small" style="margin:0 0 8px">For this game only. Rosters doesn't change.</p><div class="stack">${L.map(p => `<button class="btn" data-act="callpick" data-pid="${esc(p.pid)}">#${esc(p.num)} ${esc(p.name || "")}</button>`).join("")}<button class="btn" data-close>Cancel</button></div>`}); } break;
     case "callpick": if(g && canEdit(g) && g.status !== "final"){ const kid = jvFor(g).find(p => p.pid === a.dataset.pid); if(!kid) break; const gid = g.id;
@@ -9582,7 +9603,7 @@ document.addEventListener("change", ev => {
   if(t.dataset.prior && canCoach()){ const [team, pid, k] = t.dataset.prior.split("|"), T = S.teams[team]; if(T){ const v = t.value.trim(), o = ((T.prior || (T.prior = {}))[pid] || (T.prior[pid] = {}));
     if(v === "") delete o[k]; else { const n = parseInt(v, 10); if(isNaN(n) || n < 0){ t.value = o[k] ?? ""; return; } o[k] = n; } S.teamsRev++; save(); Sync.dirtyTeams(); afterPress(softRender); } }   // a tap that ended the typing still lands
   if((t.dataset.keyon || t.dataset.keyv) && canCoach()) keyChange(t);
-  if(t.dataset.set && (t.dataset.set === "pubSec" ? canAdmin() : canCoach())){ const v = parseInt(t.value, 10); if(!isNaN(v)){ S.settings[t.dataset.set] = v; S.teamsRev++; save(); Sync.dirtyTeams(); render(); } }
+  if(t.dataset.set && (t.dataset.set === "pubSec" ? canAdmin() : canCoach())){ let v = parseInt(t.value, 10); if(!isNaN(v)){ if(t.min) v = Math.max(+t.min, v); if(t.max) v = Math.min(+t.max, v); S.settings[t.dataset.set] = v; S.teamsRev++; save(); Sync.dirtyTeams(); render(); } }
   if(t.id === "script-file" && t.files[0]){ const r = new FileReader(); r.onload = () => { let segs = null; try{ segs = scriptFileSegs(JSON.parse(r.result)); }catch(e){}
       if(segs) scriptLoad(segs, "the file"); else toast("That file isn't a Brier Stats script."); }; r.readAsText(t.files[0]); t.value = ""; }
   if(t.id === "career-file" && t.files[0] && canCoach()){ if(t.files[0].size < 200000){ const r = new FileReader(); r.onload = () => carRead(r.result); r.readAsText(t.files[0]); } else toast("That file is too big to be a career file."); t.value = ""; }
@@ -10207,7 +10228,8 @@ function boardFeed(fb, db, onDoc){
         else if(typeof d.sent === "number"){ st.offs.push(now - d.sent); if(st.offs.length > 30) st.offs.shift(); }
         st.first = false; st.list.push({recv, at:now, d});
         while(st.list.length > 2 && st.list[1].at <= now - st.D - 5000) st.list.shift();
-        setTimeout(onDoc, st.D); }, () => {}); }
+        // The cloud ended it: let go, and the game's next copy asks for the board again.
+        setTimeout(onDoc, st.D); }, () => { st.un = null; st.list = []; }); }
     else if(!on && st.un){ st.un(); st.un = null; st.list = []; }
   }
   // The board as this page shows it now: null before a word from it.
@@ -10360,20 +10382,36 @@ function pubPick(){
   if(past && past[1].date === pubToday(-1) && new Date().getHours() < 14) return past[0];
   return (past && (!next || past[1].date >= today) ? past : next || past || [null])[0];
 }
+// A page nobody is sitting at (the fan page on a phone, the score bug in OBS) that can't get through, or whose listener
+// the cloud ended, tries again by itself: 10 seconds later, then 20, 40, up to 5 minutes, and from 10 again once it's
+// through (ok). n: the tries so far. A browser can remember that a script didn't load, so each try asks for
+// fb.js by a new address (fbUrl).
+function tryAgain(f){ let n = 0, t = 0; return {later(){ clearTimeout(t); t = setTimeout(f, Math.min(300e3, 10e3 * 2 ** n++)); }, ok(){ clearTimeout(t); n = 0; }, n:() => n}; }
+const fbUrl = n => new URL("fb.js" + (n ? "?again=" + n : ""), document.baseURI).href;
 const PubRead = (() => {
-  async function start(){
-    try{
-      const fb = viaRelay(await import(new URL("fb.js", document.baseURI).href));
-      const app = fb.initializeApp(FB, "brierpublic"), db = fb.initializeFirestore(app, {localCache:fb.memoryLocalCache()});
-      Object.assign(PS, {fb, db, board:boardFeed(fb, db, render)}); listen();
-      // The board's clock ticks in place; anything else the board changes redraws the page.
-      setInterval(() => { if(!PS.board.on()) return; const k = boardKey(); if(k !== PS.bkey){ PS.bkey = k; render(); return; }
-        const el = document.querySelector(".pubboard .seam .q"), sn = PS.gid && PS.snap[PS.gid]; if(!el || !sn) return;
-        const {g, R} = pubGame(sn), o = boardOver(g, R, sn, PS.board.view()); if(o.per && el.textContent !== o.per) el.textContent = o.per; }, 250);
-      document.addEventListener("visibilitychange", () => { if(document.hidden) stop(); else listen(); });
-    }catch(e){ PS.phase = "error"; PS.err = "Couldn't reach the live stats. Check your signal and reload."; render(); }
+  // Not while the phone is locked: unlocking it asks again (below).
+  const again = tryAgain(() => { if(!document.hidden) connect(); });
+  function start(){
+    document.addEventListener("visibilitychange", () => { if(document.hidden) stop(); else connect(); });
+    // The board's clock ticks in place; anything else the board changes redraws the page.
+    setInterval(() => { if(!PS.board || !PS.board.on()) return; const k = boardKey(); if(k !== PS.bkey){ PS.bkey = k; render(); return; }
+      const el = document.querySelector(".pubboard .seam .q"), sn = PS.gid && PS.snap[PS.gid]; if(!el || !sn) return;
+      const {g, R} = pubGame(sn), o = boardOver(g, R, sn, PS.board.view()); if(o.per && el.textContent !== o.per) el.textContent = o.per; }, 250);
+    connect();
   }
-  function err(e){ PS.phase = "error"; PS.err = "Live stats aren't available right now" + ((e && e.code) === "permission-denied" ? " (the public page hasn't been switched on yet)." : ". Pull down to reload."); render(); }
+  let busy = false;
+  async function connect(){
+    if(PS.db){ listen(); return; }
+    if(busy) return; busy = true;
+    try{
+      const fb = viaRelay(await import(fbUrl(again.n())));
+      const app = fb.initializeApp(FB, "brierpublic"), db = fb.initializeFirestore(app, {localCache:fb.memoryLocalCache()});
+      Object.assign(PS, {fb, db, board:boardFeed(fb, db, render)}); if(!document.hidden) listen();
+    }catch(e){ PS.phase = "error"; PS.err = "Couldn't reach the live stats. Check your signal: this page keeps trying."; render(); again.later(); }
+    finally{ busy = false; }
+  }
+  // The cloud ended a listener: it never comes back by itself, so everything lets go and asks again.
+  function err(e){ stop(); PS.phase = "error"; PS.err = "Live stats aren't available right now" + ((e && e.code) === "permission-denied" ? " (the public page hasn't been switched on yet)." : ". This page keeps trying."); render(); again.later(); }
   function stop(){ if(PS.unS){ PS.unS(); PS.unS = null; } if(PS.unG){ PS.unG(); PS.unG = null; } PS.watching = null; if(PS.board) PS.board.want(false); }
   function listen(){
     if(!PS.db || PS.unS) return;
@@ -10384,7 +10422,7 @@ const PubRead = (() => {
       // Unlocked with no signal, the emptied cache says "no season": what the phone had stays up under the flag. That, or the
       // same season heard again after a lock: the game on screen gets its listener back (stop() took it), or it freezes.
       const j = JSON.stringify(d.exists() ? d.data() : {}); if(PS.phase === "live" && (j === PS.seasonJ || (off && !d.exists()))){ watch(); return; } PS.seasonJ = j;
-      const r = d.exists() ? pubSafe(d.data()) : {}; PS.season = r.games || {}; PS.off = !!r.off; PS.phase = "live"; PS.err = "";
+      const r = d.exists() ? pubSafe(d.data()) : {}; PS.season = r.games || {}; PS.off = !!r.off; PS.phase = "live"; PS.err = ""; if(!off) again.ok();
       if(!PS.off){ Faces.pubLoad(PS.fb, PS.db, 6 * 3600e3); Logos.pubLoad(PS.fb, PS.db, 6 * 3600e3); }   // the players' photos and the schools' logos: one read each a visit
       // A game back before tip-off (Coach reset it): the copy this phone holds goes, and its listener with it (a new one
       // starts when the game does, and gets the new copy).
@@ -10440,23 +10478,30 @@ const PubRead = (() => {
    the card, &demo shows a made-up game to line the source up with. */
 const BS = {phase:"loading", bug:null, full:null, had:false, gone:false, gid:null, fb:null, db:null, unF:null, q:new URLSearchParams(location.search)};
 const BugRead = (() => {
-  async function start(){
+  const again = tryAgain(() => BS.db ? listen() : connect());
+  function start(){
     addEventListener("resize", render);
     if(BS.q.has("demo")){ if(EB.on && !/^(half|final)$/.test(BS.q.get("demo") || "")) EB.demo(); else demo(); return; }
+    // The board's clock ticks in place; anything else the board changes redraws the bug.
+    setInterval(() => { if(!BS.board || !BS.board.on()) return; const v = BS.board.view(), k = v ? [v.fresh, v.home, v.vis, v.hf, v.vf, v.q, v.run].join() : "";
+      if(k !== BS.bkey){ BS.bkey = k; render(); return; } const el = document.querySelector(".obug .per .pl"), o = bugOver();
+      if(el && o && o.per && el.textContent !== o.per) el.textContent = o.per; }, 250);
+    // A game that's long over goes away by itself.
+    setInterval(render, 60000);
+    connect();
+  }
+  async function connect(){
     try{
-      const fb = viaRelay(await import(new URL("fb.js", document.baseURI).href));
+      const fb = viaRelay(await import(fbUrl(again.n())));
       const app = fb.initializeApp(FB, "brierbug"), db = fb.initializeFirestore(app, {localCache:fb.memoryLocalCache()});
-      Object.assign(BS, {fb, db, board:boardFeed(fb, db, render)});
-      fb.onSnapshot(fb.doc(db, "hoopsPublic", "_bug"), d => { let b = null; try{ b = d.exists() ? pubSafe(JSON.parse(d.data().j)) : null; }catch(e){}
-        BS.bug = b; BS.phase = "live"; BS.board.want(!!b && b.status === "live" && b.brd === 1, 0); full(); render();
-        if(b){ Faces.pubLoad(fb, db, 600e3); Logos.pubLoad(fb, db, 600e3); } }, () => { BS.phase = "error"; render(); });
-      // The board's clock ticks in place; anything else the board changes redraws the bug.
-      setInterval(() => { if(!BS.board.on()) return; const v = BS.board.view(), k = v ? [v.fresh, v.home, v.vis, v.hf, v.vf, v.q, v.run].join() : "";
-        if(k !== BS.bkey){ BS.bkey = k; render(); return; } const el = document.querySelector(".obug .per .pl"), o = bugOver();
-        if(el && o && o.per && el.textContent !== o.per) el.textContent = o.per; }, 250);
-      // A game that's long over goes away by itself.
-      setInterval(render, 60000);
-    }catch(e){ BS.phase = "error"; render(); }
+      Object.assign(BS, {fb, db, board:boardFeed(fb, db, render)}); listen();
+    }catch(e){ BS.phase = "error"; render(); again.later(); }
+  }
+  function listen(){
+    const {fb, db} = BS;
+    fb.onSnapshot(fb.doc(db, "hoopsPublic", "_bug"), d => { let b = null; try{ b = d.exists() ? pubSafe(JSON.parse(d.data().j)) : null; }catch(e){}
+      BS.bug = b; BS.phase = "live"; if(!(d.metadata && d.metadata.fromCache)) again.ok(); BS.board.want(!!b && b.status === "live" && b.brd === 1, 0); full(); render();
+      if(b){ Faces.pubLoad(fb, db, 600e3); Logos.pubLoad(fb, db, 600e3); } }, () => { BS.phase = "error"; render(); again.later(); });
   }
   function full(){
     const id = BS.bug && BS.bug.id; if(id === BS.gid) return;
@@ -11058,8 +11103,10 @@ const RULES = "rules_version = '2';\n// Mound Book live sync. Only people Coach 
 const Sync = (() => {
   const st = {phase:"off", err:"", uid:null, email:"", name:"", role:null, fb:null, auth:null, db:null, unsub:[], reqs:[], mems:[], invs:[], inv:invCode(), invErr:"", invOpen:false, invMade:null,
     dirty:new Set(), teamsDirty:false, teamsSent:null, teamsSentJ:"", gamesSeen:false, teamsSeen:false, tries:0, scriptDirty:false, pushing:false, timer:null, mode:"in", busy:false,
-    pub:{last:{}, timer:{}, seen:{}, rowk:{}, busy:{}, again:{}, retry:{}, other:{}}, bug:{fin:{}, timer:null, busy:false, again:null, last:"", id:null}, seeded:false, stale:false, pubDel:new Set(), rzWas:{}, boothSeen:false, libHeard:false};
+    pub:{last:{}, timer:{}, seen:{}, rowk:{}, busy:{}, again:{}, retry:{}, other:{}}, bug:{fin:{}, timer:null, busy:false, again:null, last:"", id:null, wait:null}, seeded:false, stale:false, cw:{}, rzWas:{}, boothSeen:false, libHeard:false};
   const live = () => st.phase === "live";
+  // The cloud's own copy names this device as the game's scorer (st.cw: the writer in the cloud's copy, as last heard).
+  const claimed = id => st.cw[id] === S.dev;
   const paint = () => { softRender(); askCard(); };
   function clear(){ st.unsub.forEach(u => { try{ u(); }catch(e){} }); st.unsub = []; st.teamsSeen = false; st.gamesSeen = false; st.oweSent = false; st.boothSeen = false; st.libHeard = false; }
   // A Brier Stats entry as this app's role. Coaches and Admins are scorers with a tier, so whatever only checks for a scorer
@@ -11168,13 +11215,14 @@ const Sync = (() => {
     st.unsub.push(fb.onSnapshot(fb.collection(db, "hoopsGames"), {includeMetadataChanges:true}, snap => {
       // fromCache: the phone lost the connection and these are the last numbers it had.
       const stale = !!(snap.metadata && snap.metadata.fromCache);
-      if(stale !== st.stale){ st.stale = stale; softRender(); }
+      if(stale !== st.stale){ st.stale = stale; softRender(); if(!stale){ if(st.dirty.size || st.teamsDirty) kick(300); if(st.bug.wait){ const id = st.bug.wait; st.bug.wait = null; setTimeout(() => bugQueue(id), 0); } } }
       let changed = false;
       snap.docChanges().forEach(ch => {
         const r = ch.doc.data(), id = ch.doc.id, l = S.games[id];
         if(ch.type === "removed"){ if(l && !st.dirty.has(id)){ delete S.games[id]; delete S.unsent[id]; changed = true; } return; }
         if(!r || !r.id || !plainIds(id, r)) return;
         if(ch.type === "modified") HEARD[id] = Date.now();
+        if(!ch.doc.metadata.hasPendingWrites) st.cw[id] = r.writer || null;
         // A reset (rz: when Coach last reset the game) splits its copies in two, and one from before never merges with one
         // from after. A copy here from before takes the cloud's whole: its plays go, owed or kept from a takeover too. When
         // the cloud's copy is an Undo back to this copy's plays (rzOf), they are one game, and nothing here is lost. One in
@@ -11190,12 +11238,15 @@ const Sync = (() => {
         // Two devices both think they score this game (one took over while the other had no signal). The later takeover
         // wins. If that's the other device, plays only this one has wait in S.strand until someone takes the game back;
         // if it's this one, the other device's plays are folded in before this copy goes up.
+        // Only Take over moves a game. A first tap made here with no signal, on a game another device turned out to be scoring
+        // already, never does, whoever's signed in: this device follows the other one, and its taps wait in S.strand too.
         if(l && l.writer === S.dev && r.writer && r.writer !== S.dev && !l.practice){
-          if((r.writerAt || 0) >= (l.writerAt || 0)){
+          const took = !!l.takeover && l.takeover === st.uid;
+          if(!took || (r.writerAt || 0) >= (l.writerAt || 0)){
             const extra = l.ev.filter(e => !r.ev.some(x => x.id === e.id));
             if(extra.length) S.strand[id] = (S.strand[id] || []).concat(extra.filter(e => !(S.strand[id] || []).some(x => x.id === e.id)));
-            toast("Another device took over scoring " + (r.opp || "this game") + "." + (extra.length ? " " + extra.length + " play(s) from here hadn't sent: they're kept on this device." : ""), 5000);
-            S.games[id] = r; st.dirty.delete(id); delete S.unsent[id]; changed = true;
+            toast("Another device " + (took || (r.writerAt || 0) >= (l.writerAt || 0) ? "took over" : "was already") + " scoring " + (r.opp || "this game") + "." + (extra.length ? " " + extra.length + " play(s) from here hadn't sent: they're kept on this device." : ""), 5000);
+            S.games[id] = r; st.dirty.delete(id); delete S.unsent[id]; clearTimeout(st.pub.timer[id]); st.pub.timer[id] = null; if(ui.gid === id){ ui.fu = []; ui.sp = null; } changed = true;
           }else if(mergeEv(l, r.ev.filter(e => (e.at || 0) <= (l.writerAt || 0)))){ l.rev = Math.max(l.rev || 0, r.rev || 0) + 1; l.upd = Date.now(); st.dirty.add(id); kick(300); changed = true; }
           else if((r.rev || 0) >= (l.rev || 0)){ l.rev = (r.rev || 0) + 1; st.dirty.add(id); kick(300); }
           return;
@@ -11287,19 +11338,22 @@ const Sync = (() => {
       const r = snap.data(), rv = r.rev || 0, base = S.teamsBase;
       if(r.teams && teamsBad(r.teams)) return;   // a player id that would break a tag: this copy stays out (see plainIds)
       st.adminSet = r.settings || {};   // the Drive link and the fan page switch and speed, as the cloud has them
-      if(canCoach() && rv === st.teamsSent && JSON.stringify(r.teams) === st.teamsSentJ){ S.teamsBase = rv; save(); return; }   // our own write coming back
+      if(canCoach() && rv === st.teamsSent && sameJ(r.teams) === st.teamsSentJ){ S.teamsBase = rv; save(); return; }   // our own write coming back
       // A device that has never synced (a practice iPad with test rosters, a phone reset) never overwrites rosters already
       // in the cloud, however many edits it made. After that, the cloud wins whenever someone else changed it.
       const hasPlayers = t => !!t && Object.values(t).some(x => x && x.roster && x.roster.length);
-      const take = !canCoach() || (base == null ? hasPlayers(r.teams) || !hasPlayers(S.teams) : rv > base);
+      // Two coaches who save at the same moment both send the same rev and the later one stands, so the same rev with other
+      // rosters under it is someone else's change too: over the one this device sent, or (nothing owed here) the ones it has.
+      const owes = (S.teamsRev || 0) > (base || 0), clash = base != null && rv === base && !!r.teams && (owes ? rv === st.teamsSent : sameJ(r.teams) !== sameJ(S.teams));
+      const take = !canCoach() || (base == null ? hasPlayers(r.teams) || !hasPlayers(S.teams) : rv > base || clash);
       if(take){
         const was = {}, wasR = {}; Object.values(S.teams || {}).forEach(t => { Object.assign(was, noPubMap(t)); ((t && t.roster) || []).forEach(p => { wasR[p.pid] = 1; }); });
         const count = t => Object.values(t || {}).reduce((n, x) => n + ((x && x.roster) || []).length, 0), lost = count(S.teams) - count(r.teams);
         // Keep what this device had, so a wrong roster that came in can be undone without re-pasting (re-pasting makes
         // new player ids, and season stats and name notes follow the ids).
         // Any device keeps them: one that typed rosters before it was let in gets them back once it's made a Coach.
-        if(hasPlayers(S.teams) && JSON.stringify(S.teams) !== JSON.stringify(r.teams) && (base == null || (S.teamsRev || 0) > base)) S.teamsPrev = {teams:S.teams, at:Date.now()};
-        if(canCoach() && base != null && (S.teamsRev || 0) > base) toast("Rosters were changed on another device at the same time. This device took that version: check Rosters.", 5000);
+        if(hasPlayers(S.teams) && sameJ(S.teams) !== sameJ(r.teams) && (base == null || owes || clash)) S.teamsPrev = {teams:S.teams, at:Date.now()};
+        if(canCoach() && base != null && (owes || clash)) toast("Rosters were changed on another device at the same time. This device took that version: check Rosters.", 5000);
         else if(base != null && lost > 0) toast("Rosters changed on another device: " + lost + " player" + (lost > 1 ? "s" : "") + " removed.", 4000);
         S.teams = r.teams; S.teamsRev = rv; S.teamsBase = rv; st.teamsDirty = false; ["boys", "girls"].forEach(lateAdds); if(r.settings) Object.assign(S.settings, cloudSettings(r.settings)); if(r.opps) S.opps = r.opps;
         // A name taken off (or put back on) the public page on another device: the games this device scored carry their
@@ -11370,7 +11424,13 @@ const Sync = (() => {
   function unpub(id){ const P = st.pub; clearTimeout(P.timer[id]); P.timer[id] = null; ["seen", "rowk", "other", "again", "retry"].forEach(k => { delete P[k][id]; }); if(S.pubOwe) delete S.pubOwe[id]; }
   // Coach reset a game here (or undid one): nothing of the copy before goes to the fan page, and once the cloud has the new
   // copy, a game back before tip-off loses its fan page copy and its season row's score (push).
-  function reset(id){ unpub(id); st.pubDel.add(id); }
+  // Kept on the device (S.pubDel) until it's done, so closing the app right after a reset doesn't leave the old score up.
+  function reset(id){ unpub(id); (S.pubDel = S.pubDel || {})[id] = 1; save(); }
+  async function resetPub(){ const {fb, db} = st;
+    for(const id of Object.keys(S.pubDel || {})){ const g = S.games[id];
+      if(g && g.status === "pre" && !g.deleted && (st.dirty.has(id) || S.unsent[id] || !st.gamesSeen || st.stale)) continue;   // the cloud doesn't have the reset yet
+      if(g && g.status === "pre" && !g.deleted && canScore()){ await fb.deleteDoc(fb.doc(db, "hoopsPublic", id)); Votc.poke(id); await fb.setDoc(fb.doc(db, "hoopsPublic", "_season"), {games:{[id]:seasonRow(g)}, upd:Date.now()}, {merge:true}); }
+      delete S.pubDel[id]; save(); } }
   function sent(id){ st.dirty.delete(id); if(S.unsent[id]){ delete S.unsent[id]; save(); } }
   // What's owed is kept in S.boothOwe (setBooth); this only sends it soon.
   function dirtyBooth(id){ if(id !== "practice" && (S.boothOwe || {})[id]) kick(600); }
@@ -11405,7 +11465,7 @@ const Sync = (() => {
       copyOnly(g.id); touch(g); pubQueue(g.id, true); } }
   // A name changes only the copy, not the results row: a fresh upd on a live row would pull fans on the plain link over to
   // that game (pubPick). A stale row is healed by seedSeason.
-  function copyOnly(id){ const g = S.games[id]; if(!g || id in st.pub.seen) return; const R = replay(g); st.pub.seen[id] = g.status + ":" + R.q; if(g.status === "final") st.pub.rowk[id] = "final:" + R.sc.us + "-" + R.sc.them + reviewOf(g); }
+  function copyOnly(id){ const g = S.games[id]; if(!g || id in st.pub.seen) return; const R = replay(g); st.pub.seen[id] = g.status + ":" + R.q; if(g.status === "final"){ const sc = pubScore(g, R); st.pub.rowk[id] = "final:" + sc.us + "-" + sc.them + reviewOf(g); } }
   /* The score bug on the stream (?bug): one small doc, hoopsPublic/_bug, with the score, the period, fouls, timeouts and the
      arrow. It goes out within a second of any change to those, since the only thing listening is the stream's browser
      source. Only the device scoring a game sends it, and only up to that game's final: a fix to a final made later in the
@@ -11419,6 +11479,9 @@ const Sync = (() => {
   }
   async function bugSend(id){
     const B = st.bug, g = S.games[id]; if(!pubOk(g) || !mine(g)) return;
+    // With no signal it isn't left in the queue: by the time it lands another device may be scoring, and the stream would
+    // jump back to this one's old score. The score as it is then goes out when the signal's back.
+    if(st.stale){ B.wait = id; return; }
     if(B.busy){ B.again = id; return; }
     const b = g.status === "pre" ? {v:1, id, status:"pre"} : bugSnap(g), k = JSON.stringify(b); if(k === B.last) return;
     B.busy = true;
@@ -11427,8 +11490,11 @@ const Sync = (() => {
     finally{ B.busy = false; if(B.again){ const a = B.again; B.again = null; bugSend(a); } }
   }
   function pubQueue(id, soon){
-    bugQueue(id);
     const g = S.games[id]; if(!pubOk(g)) return;
+    // Nothing public before the cloud has this device's claim: it may turn out another device is scoring the game (push
+    // sends this the moment the claim is in).
+    if(g.writer === S.dev && !claimed(id)){ st.pub.retry[id] = true; return; }
+    bugQueue(id);
     // A period break, the final, or any fix after the final goes out right away; anything else waits its turn.
     const P = st.pub, R = replay(g), big = soon || g.status === "final" || P.seen[id] !== g.status + ":" + R.q;
     if(P.timer[id] && !big) return;                       // one is already waiting; it sends the newest numbers
@@ -11511,6 +11577,8 @@ const Sync = (() => {
   function dirtyLib(){ kick(700); }
   function kick(ms){ clearTimeout(st.timer); st.timer = setTimeout(push, ms); }
   const clean = o => JSON.parse(JSON.stringify(o));
+  // One text for the same rosters whatever order their fields are in (the cloud's copy comes back in its own order).
+  const sameJ = o => JSON.stringify(o === undefined ? null : o, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(x => [x, v[x]])) : v);
   async function push(){
     if(!live()) return;
     // A kick while a write is on its way is remembered: what it was for goes as soon as that write is done.
@@ -11521,8 +11589,9 @@ const Sync = (() => {
       if(canScore()) for(const id of [...st.dirty]){
         const g = S.games[id]; if(!g || g.practice || (g.writer && g.writer !== S.dev && st.role !== "owner" && !openGame(g))){ st.dirty.delete(id); continue; }
         // An unclaimed copy, or a fix to a game another device scored, waits to hear the cloud's copy first: another device
-        // may have claimed the game, or fixed it too (the listener folds both sets of fixes together).
-        if(g.writer !== S.dev && (!st.gamesSeen || st.stale)) continue;
+        // may have claimed the game, or fixed it too (the listener folds both sets of fixes together). So does a game this
+        // device just claimed: sent with no signal, that claim would sit in the queue and land over the scorer who had it.
+        if((g.writer !== S.dev || !claimed(id)) && (!st.gamesSeen || st.stale)) continue;
         const rev = g.rev;
         try{ await fb.setDoc(fb.doc(db, "hoopsGames", id), clean({...g, afs:afSum(g)})); }   // afs: for the cloud job (afSum)
         catch(e){ if(!String((e && e.code) || "").includes("permission")) throw e;
@@ -11546,11 +11615,12 @@ const Sync = (() => {
           sent(id); clearTimeout(st.pub.timer[id]); st.pub.timer[id] = null;
           toast("The cloud didn't take this device's copy of " + (g.opp || "the game") + ": another device is scoring it. Your plays stay on this device.", 5000); continue; }
         const now = S.games[id] && S.games[id].rev === rev; if(now) sent(id);
-        // The cloud has the reset now, so the rules refuse any fan page copy from before still on its way (it names a scorer
-        // the game no longer has): the game's copy there goes, and its season row goes back to before tip-off.
-        if(now && st.pubDel.delete(id) && g.status === "pre"){ await fb.deleteDoc(fb.doc(db, "hoopsPublic", id)); Votc.poke(id); await fb.setDoc(fb.doc(db, "hoopsPublic", "_season"), {games:{[id]:seasonRow(g)}, upd:Date.now()}, {merge:true}); }
+        st.cw[id] = g.writer || null;
         if(st.pub.retry[id]){ st.pub.retry[id] = false; pubQueue(id); }
       }
+      // Once the cloud has a reset the rules refuse any fan page copy from before still on its way (it names a scorer the
+      // game no longer has): the game's copy there goes, and its season row goes back to before tip-off.
+      await resetPub();
       // A viewer's device sends nothing to the booth (the cloud would refuse it). What it owes from before (typed under an
       // older version, or while its role wasn't known yet) stays on it, and goes up if they're made a Scorer.
       if(!canScore()) st.scriptDirty = false;
@@ -11585,21 +11655,22 @@ const Sync = (() => {
       if(st.scriptDirty || S.scriptOwe){ const n = S.scriptOwe; st.scriptDirty = false; await fb.setDoc(fb.doc(db, "hoopsBooth", "_script"), clean(S.script ? {segs:S.script.segs, upd:S.script.upd} : {segs:null, upd:Date.now()})); if(S.scriptOwe === n){ delete S.scriptOwe; save(); } }
       }
       if(st.teamsDirty && !canCoach()) st.teamsDirty = false;   // only Coaches and Admins change rosters and settings
-      else if(st.teamsDirty && st.teamsSeen){ st.teamsDirty = false; const rev = S.teamsRev || 0; st.teamsSent = rev; st.teamsSentJ = JSON.stringify(clean(S.teams));
+      // With no signal they wait here, not in Firebase's queue: queued, they'd land over whatever another coach saved meanwhile.
+      else if(st.teamsDirty && st.teamsSeen && !st.stale){ st.teamsDirty = false; const rev = S.teamsRev || 0; st.teamsSent = rev; st.teamsSentJ = sameJ(S.teams);
         // A Coach's save carries the back-end settings as the cloud has them (an Admin may have just changed one).
         const set = cloudSettings(S.settings), was = st.adminSet || {}; if(!canAdmin()) ADMIN_SET.forEach(k => { if(k in was) set[k] = was[k]; else delete set[k]; });
         // A Coach's save the cloud refuses (an Admin changed the Drive link or the fan page while it was on its way) isn't
         // a sync failure: the cloud's copy comes back to the listener, which keeps this one under "Put this device's back".
         try{ await fb.setDoc(fb.doc(db, "hoopsBook", "teams"), clean({teams:S.teams, rev, settings:set, opps:S.opps || {}, upd:Date.now()})); S.teamsBase = rev; save(); }
-        catch(e){ if(canAdmin() || !String((e && e.code) || "").includes("permission")) throw e; } }
+        catch(e){ if(canAdmin() || !String((e && e.code) || "").includes("permission")){ st.teamsDirty = true; throw e; } } }
       st.err = "";
     }catch(e){ st.bad = true; fail(e); }
     st.pushing = false;
     // Whatever changed while this was on its way (a second note, the next box) goes right after it, not at the next sweep.
     // After a failed write, everything waits 3 seconds.
-    if(!st.bad && (st.again || owing())) kick(100); else if(st.again || st.dirty.size || owing()) kick(3000);
+    if(!st.bad && (st.again || owing())) kick(100); else if(st.again || st.dirty.size || st.teamsDirty || owing()) kick(3000);
   }
-  setInterval(() => { if(live() && (st.dirty.size || st.teamsDirty || st.scriptDirty || owing())) kick(100); }, 8000);
+  setInterval(() => { if(live() && (st.dirty.size || st.teamsDirty || st.scriptDirty || owing() || Object.keys(S.pubDel || {}).length)) kick(100); }, 8000);
   window.addEventListener("online", () => { if(st.phase === "error" && !st.fb){ st.phase = "off"; start(); } else if(st.phase === "nosignal" && st.auth && st.auth.currentUser) onUser(st.auth.currentUser); else kick(500); });
 
   // lvl: viewer, scorer, coach or admin, or board (the scoreboard relay's sign-in: kept as a scorer with the tier "board",
