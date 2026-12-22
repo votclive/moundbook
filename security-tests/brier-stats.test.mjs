@@ -109,3 +109,12 @@ test("the fan page and the score bug wait 10 s, 20 s, 40 s … up to 5 minutes b
     again.ok(); again.later(); assert.equal(waits.at(-1), 10);
   } finally { w.setTimeout = real; }
 });
+
+test("the page carries the site's privacy links and the club's footer, shown on the fan page only", () => {
+  const d = w.document, links = sel => [...d.querySelectorAll(sel + " a")].map(x => x.getAttribute("href"));
+  assert.deepEqual(links(".sitenav"), ["https://votclive.com/privacy/", "https://votclive.com/terms/", "mailto:info@votclive.com"]);
+  assert.deepEqual(links(".sitefoot nav"), ["https://votclive.com/privacy/", "https://votclive.com/terms/", "https://votclive.com/app/privacy/", "https://votclive.com/app/support/"]);
+  assert.match(d.querySelector(".sitefoot p").textContent, /VOTC Live is a program of Greenbrier Athletic Club, Inc\., a 501\(c\)\(3\) nonprofit\./);
+  const shown = sel => w.getComputedStyle(d.querySelector(sel)).display !== "none";
+  assert.deepEqual([shown(".sitenav"), shown(".sitefoot")], [false, false]);   // this is the staff app
+});
