@@ -5,7 +5,7 @@
 <!-- The page's lock: the only script that may run is the one in this file (named by the SHA-256 of its text) and files
      from this folder (fb.js). Text that turns up in the page from a roster, a game or the cloud can never run as code.
      After ANY edit to the script, run "python3 hoops/stamp.py hoops": with a stale hash the browser runs nothing. -->
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-8fEkZTd7fZZZENgwFuouZQN+aYKLKHR+Jy0Roi4JBl4='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-1txyjwA6HbDifRMo7IzrmU0Xbcza2I86lepzK00hSUQ='; script-src-attr 'none'; object-src 'none'; base-uri 'self'; frame-src 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#094A28">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -753,6 +753,21 @@ body.bcfull .brand b small{font-size:.6em;letter-spacing:.12em;margin-left:6px}
 body.pub .top .tabs,body.pub #syncpill{display:none}
 body.pub .brand b small{font-size:.6em;letter-spacing:.12em;margin-left:6px}
 body.pub .brand b{display:block}
+/* The site's privacy links and the club's footer (0.41.2): on the fan page only, and not when it's a frame inside another
+   page (the app's own Live stats tab). They used to be put in by votclive.com's build, which kept its own copy of this page
+   to do it; if a copy like that is served, its own show instead of these. The footer sits at the bottom of a short page. */
+.sitenav,.sitefoot{display:none}
+body.pub{min-height:100vh;min-height:100dvh;padding-bottom:0}
+body.pub:not(.framed) :is(.sitenav,.sitefoot){display:block}
+body.pub:has([data-proxy-policy-nav]) .sitenav,body.pub:has([data-proxy-policy-footer]) .sitefoot{display:none!important}
+.sitenav{border-bottom:1px solid var(--grey);color:var(--green)}
+.sitenav .wrap,.sitefoot nav{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}
+:is(.sitenav,.sitefoot) a{color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+:is(.sitenav,.sitefoot nav) a{display:inline-flex;align-items:center;min-height:44px;font-size:14px}
+:is(.sitenav,.sitefoot) a:focus-visible{outline:3px solid currentColor;outline-offset:2px}
+.sitefoot{position:sticky;top:100vh;background:var(--green);color:var(--white);margin-top:24px;padding:18px 0 max(10px,env(safe-area-inset-bottom));font-size:14px;line-height:1.5}
+.sitefoot p{margin:0 0 4px}
+@media print{.sitenav,.sitefoot{display:none!important}}
 .pubgames{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .pubgames button{min-height:44px}
 .pubnote{font-size:13px;margin:8px 0 0}
@@ -937,7 +952,9 @@ td .face{width:24px;height:24px;margin:-5px 7px -4px 0}
   <nav class="tabs" role="tablist" aria-label="Sections" id="tabs"></nav>
   <span class="pill" id="syncpill"><i></i><span>This device</span></span>
 </div></header>
+<nav class="sitenav" aria-label="Site information"><div class="wrap"><a href="https://votclive.com/privacy/">Privacy</a><a href="https://votclive.com/terms/">Terms</a><a href="mailto:info@votclive.com">Contact</a></div></nav>
 <main><div class="wrap" id="view"></div></main>
+<footer class="sitefoot" data-site-operator-credit><div class="wrap"><p>VOTC Live is a program of Greenbrier Athletic Club, Inc., a 501(c)(3) nonprofit. Contact: <a href="mailto:info@votclive.com">info@votclive.com</a></p><nav aria-label="VOTC Live site and app information"><a href="https://votclive.com/privacy/">Privacy</a><a href="https://votclive.com/terms/">Terms</a><a href="https://votclive.com/app/privacy/">App Privacy</a><a href="https://votclive.com/app/support/">App Support</a></nav></div></footer>
 <div id="fu"></div>
 <div id="perask" hidden></div>
 <div id="afwarn" hidden></div>
@@ -954,7 +971,10 @@ td .face{width:24px;height:24px;margin:-5px 7px -4px 0}
    truth and the cloud is only a pipe, so scoring never waits on signal. Mirrors Mound Book's design and shares its Firebase project.
    Every number on every screen is computed by replaying the game's play list, so a correction anywhere fixes everything. */
 { const n = document.getElementById("nostart"); if(n) n.remove(); }   // the script is running: see #nostart
-const BS_VERSION = "0.41.1";
+// votclive.com forwards /hoops/livestats and /hoops/livestats/ alike. Without the slash every file here would be looked for
+// one folder up, so the address gets it.
+if(/\/livestats$/.test(location.pathname)) location.replace(location.pathname + "/" + location.search + location.hash);
+const BS_VERSION = "0.41.2";
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const rid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -6697,8 +6717,8 @@ function viewOpps(){
 }
 
 /* ---------- setup ---------- */
-// The fan page's public address: votclive.com/hoops/livestats/, Jim's Netlify proxy of this folder (live 2026-11-15). The
-// old github.io /hoops/live/ links forward there.
+// The fan page's public address: votclive.com/hoops/livestats/, Jim's Netlify proxy of this folder (live 2026-11-15; the page
+// itself was a copy made by his build until 0.41.2). The old github.io /hoops/live/ links forward there.
 const FAN_URL = "https://votclive.com/hoops/livestats/";
 function pubLink(){ return FAN_URL; }
 function viewSetup(){
@@ -12091,7 +12111,7 @@ if(OBS){
   S = blank(); document.documentElement.classList.add("obs"); document.body.classList.add("obs");
   render(); BugRead.start();
 }else if(PUB){
-  S = blank(); document.body.classList.add("pub");
+  S = blank(); document.body.classList.add("pub"); if(window !== window.top) document.body.classList.add("framed");
   $(".brand b").innerHTML = "BRIER STATS<small>LIVE</small>";
   const mf = $('link[rel="manifest"]'); if(mf) mf.href = "live.webmanifest";
   render(); PubRead.start();
