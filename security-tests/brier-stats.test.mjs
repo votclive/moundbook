@@ -5,6 +5,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 
@@ -117,4 +118,31 @@ test("the page carries the site's privacy links and the club's footer, shown on 
   assert.match(d.querySelector(".sitefoot p").textContent, /VOTC Live is a program of Greenbrier Athletic Club, Inc\., a 501\(c\)\(3\) nonprofit\./);
   const shown = sel => w.getComputedStyle(d.querySelector(sel)).display !== "none";
   assert.deepEqual([shown(".sitenav"), shown(".sitefoot")], [false, false]);   // this is the staff app
+});
+
+// votclive.com hops from the folder's address to index.html, and a browser shows an error for a page opened from a saved
+// answer that came by way of a hop: on Dec 26 2026 every second visit to the fan page failed.
+test("a page saved for later never carries the site's hop to index.html, and still gets refreshed", async () => {
+  const BASE = "https://votclive.com/hoops/livestats/", saved = new Map(), on = {}, asked = [];
+  const key = r => new URL(typeof r === "string" ? r : r.url, BASE).href.split("?")[0];
+  const cache = { match: async r => saved.get(key(r)), put: async (r, x) => { saved.set(key(r), x); },
+    addAll: async rs => { for (const r of rs) saved.set(key(r), await site(r)); } };
+  let version = "one";
+  const site = async r => {
+    const url = key(r), hop = url === BASE; asked.push(url);
+    if (hop && r.mode === "navigate") return { ok: false, type: "opaqueredirect", redirected: false, url, clone() { return this; } };
+    const x = new Response(version, { status: 200, headers: { "content-type": "text/html" } });
+    Object.defineProperty(x, "url", { value: hop ? BASE + "index.html" : url }); Object.defineProperty(x, "redirected", { value: hop });
+    return x;
+  };
+  const self = { location: new URL(BASE + "sw.js"), addEventListener: (n, f) => { on[n] = f; }, skipWaiting: async () => {}, clients: { claim: async () => {} } };
+  vm.runInNewContext(fs.readFileSync(path.join(path.dirname(FILE), "sw.js"), "utf8"),
+    { self, URL, Response, Error, Promise, fetch: site, Request: class { constructor(u) { this.url = new URL(u, BASE).href; } }, caches: { open: async () => cache, keys: async () => [], delete: async () => true } });
+  let wait; on.install({ waitUntil: p => { wait = p; } }); await wait;
+  assert.ok(saved.has(BASE) && saved.has(BASE + "fb.js"));
+  assert.deepEqual([...saved].filter(([, r]) => r.redirected).map(([k]) => k), []);
+  const open = async u => { let r; on.fetch({ request: { url: u, method: "GET", mode: "navigate" }, respondWith: p => { r = p; } }); r = await r; const text = await r.clone().text(); await new Promise(f => setTimeout(f, 20)); return [r.redirected, text]; };
+  version = "two";
+  assert.deepEqual(await open(BASE + "?live&g=x"), [false, "one"]);   // the saved copy opens at once...
+  assert.deepEqual(await open(BASE), [false, "two"]);                 // ...and the next visit has what the site had then
 });
